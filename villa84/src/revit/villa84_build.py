@@ -13,6 +13,7 @@ the plot boundary, the shared coordinates of the survey, sheets and a room sched
 import json
 import math
 import os
+import re
 import traceback
 import uuid
 
@@ -145,31 +146,87 @@ def curve_loop(pts, z):
 
 # ------------------------------------------------------------------ inputs
 DATA_NAME = "villa84-revit-data.json"
+DATA_RE = re.compile(r"^villa84-revit-data( ?\(\d+\))?\.json$", re.I)  # also "villa84-revit-data (1).json" from a browser download
+SKIP_DIRS = {"appdata", "node_modules", "$recycle.bin", "windows", "program files", "program files (x86)", "programdata", "system volume information"}
 
 
-def find_data(given):
-    """The path picked in the data node, or the data file in a villa84 folder in the usual places."""
-    tried = []
-    if given:
-        g = str(given)
-        tried.append(g)
-        if os.path.isfile(g):
-            return g
-        if os.path.isdir(g):
-            tried.append(os.path.join(g, DATA_NAME))
+def is_data(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return isinstance(d, dict) and "walls" in d and "levels" in d and "rooms" in d
+    except Exception:
+        return False
+
+
+def dyn_folder():
+    """The folder of the open .dyn file, when Dynamo for Revit tells it."""
+    try:
+        clr.AddReference("DynamoRevitDS")
+        import Dynamo  # noqa: F401
+        from Dynamo.Applications import DynamoRevit
+        name = str(DynamoRevit.RevitDynamoModel.CurrentWorkspace.FileName or "")
+        return os.path.dirname(name) or None
+    except Exception:
+        return None
+
+
+def matches_in(folder):
+    try:
+        return [os.path.join(folder, n) for n in os.listdir(folder) if DATA_RE.match(n)]
+    except Exception:
+        return []
+
+
+def walk_for_data(root, depth, budget):
+    """Breadth-first search for the data file under root, at most depth levels and budget folders."""
+    found, queue = [], [(root, 0)]
+    while queue and budget[0] > 0:
+        folder, d = queue.pop(0)
+        budget[0] -= 1
+        try:
+            names = os.listdir(folder)
+        except Exception:
+            continue
+        for n in names:
+            full = os.path.join(folder, n)
+            if DATA_RE.match(n):
+                found.append(full)
+            elif d < depth and not n.startswith(".") and n.lower() not in SKIP_DIRS and os.path.isdir(full):
+                queue.append((full, d + 1))
+    return found
+
+
+def find_data(given, dwg):
+    """The path picked in the data node; else the data file next to the .dyn, next to the survey DWG, or in the user's folders."""
+    if given and os.path.isfile(str(given)) and is_data(str(given)):
+        return str(given)
+    near = []
+    for f in (str(given) if given else None, dyn_folder(), os.path.dirname(str(dwg)) if dwg else None):
+        if not f:
+            continue
+        for g in (f, os.path.dirname(f), os.path.join(f, "03-revit")):
+            if os.path.isdir(g):
+                near += matches_in(g)
+    near = [p for p in near if is_data(p)]
+    if near:
+        return max(near, key=os.path.getmtime)
     home = os.path.expanduser("~")
-    for base in ("C:\\", home, os.path.join(home, "Desktop"), os.path.join(home, "Documents"), os.path.join(home, "Downloads")):
-        for sub in ("villa84", os.path.join("villa84", "03-revit"), os.path.join("villa84-all-files", "villa84", "03-revit")):
-            tried.append(os.path.join(base, sub, DATA_NAME))
-    for t in tried:
-        if os.path.isfile(t):
-            return t
-    raise IOError("Data file not found: " + (str(given) if given else "(empty)") + ". In the node 'קובץ נתונים' click Browse and pick "
-                  + DATA_NAME + " (in the folder 03-revit of the zip). לא נמצא קובץ הנתונים: לחץ Browse בצומת 'קובץ נתונים' ובחר את הקובץ.")
+    roots = ["C:\\villa84", home]
+    budget = [40000]
+    found = []
+    for r in roots:
+        if os.path.isdir(r):
+            found += walk_for_data(r, 7, budget)
+    found = [p for p in found if is_data(p)]
+    if found:
+        return max(found, key=os.path.getmtime)
+    raise IOError("Data file not found (" + (str(given) if given else "empty") + "). Click Browse in the first node and pick "
+                  + DATA_NAME + ". לא נמצא קובץ הנתונים: לוחצים Browse בצומת הראשון ובוחרים את הקובץ")
 
 
-data_path = find_data(IN[0])  # noqa: F821  (Dynamo input)
 dwg_path = IN[1] if len(IN) > 1 else None  # noqa: F821
+data_path = find_data(IN[0], dwg_path)  # noqa: F821  (Dynamo input)
 D = json.load(open(str(data_path), encoding="utf-8"))
 TransactionManager.Instance.ForceCloseTransaction()
 
@@ -808,7 +865,7 @@ transaction("survey DWG", link_survey)
 schedule = transaction("room schedule", make_schedule)
 transaction("sheets", lambda: make_sheets(schedule))
 
-lines = ["Villa 84 - Revit model built from " + os.path.basename(str(data_path)), ""]
+lines = ["Villa 84 - Revit model built from " + str(data_path), ""]
 lines += ["%-26s %d" % (k, v) for k, v in sorted(REPORT["created"].items())]
 lines += [""] + ["note: " + n for n in REPORT["notes"]]
 lines += [""] + (["failed: " + e for e in REPORT["errors"]] or ["no failures"])
