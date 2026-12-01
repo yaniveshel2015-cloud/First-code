@@ -14,6 +14,7 @@ import json
 import math
 import os
 import traceback
+import uuid
 
 import clr
 
@@ -23,10 +24,11 @@ from Autodesk.Revit.DB import (BoundingBoxXYZ, BuiltInCategory, BuiltInParameter
                                DWGImportOptions, ElementId, FailureProcessingResult, FailureSeverity, FamilyInstanceReferenceType,
                                FamilySymbol, FilteredElementCollector, Floor, FloorType, HostObjectUtils, IFailuresPreprocessor, ImportPlacement,
                                Level, Line, LinkElementId, Material, MaterialFunctionAssignment, ProjectPosition, Reference, ReferenceArray,
-                               ScheduleSheetInstance, ScheduleSortGroupField, ShellLayerType, SketchPlane, Transaction, Transform, UV, View,
+                               ScheduleSheetInstance, ScheduleSortGroupField, ShellLayerType, SketchPlane, StairsEditScope, Transaction,
+                               Transform, UV, View,
                                ViewFamily, ViewFamilyType, ViewPlan, ViewSchedule, ViewSection, ViewSheet, Viewport, Wall, WallFunction,
                                WallKind, WallType, XYZ)
-from Autodesk.Revit.DB.Architecture import StairsEditScope, StairsLanding, StairsRun, StairsRunJustification
+from Autodesk.Revit.DB.Architecture import StairsLanding, StairsRun, StairsRunJustification
 from Autodesk.Revit.DB.Structure import StructuralType
 from RevitServices.Persistence import DocumentManager
 from RevitServices.Transactions import TransactionManager
@@ -59,9 +61,11 @@ def fail(where):
 
 # ------------------------------------------------------------------ quiet transactions (warnings are removed, errors stay)
 QUIET = None
+# PythonNet3 makes a .NET type from this class; the same type name cannot be made twice in one Dynamo session, so each run gets its own.
+_NS = "Villa84Build_" + uuid.uuid4().hex[:12]
 try:
     class _Quiet(IFailuresPreprocessor):
-        __namespace__ = "Villa84Build"
+        __namespace__ = _NS
 
         def PreprocessFailures(self, accessor):
             for f in list(accessor.GetFailureMessages()):

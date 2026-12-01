@@ -1,9 +1,10 @@
 """Run villa84_build.py against a small fake of the Revit / Dynamo API, to catch Python errors before it reaches Revit.
 
-  python mock_revit.py villa84_build.py villa84-revit-data.json [--with-families]
+  python mock_revit.py villa84_build.py villa84-revit-data.json [--with-families] [--dwg survey.dwg] [--api members.json]
 Prints the script's report and a count of the fake API calls.
 """
 import math
+import json
 import sys
 import types
 
@@ -357,7 +358,7 @@ def install(with_families):
     db.ScheduleSheetInstance = types.SimpleNamespace(Create=mk("ScheduleSheetInstance"))
     db.Toposolid = cls_factory("Toposolid", mk("Toposolid"))
     arch = types.ModuleType("Autodesk.Revit.DB.Architecture")
-    arch.StairsEditScope = lambda doc, n: types.SimpleNamespace(Start=lambda a, b: Element("Stairs").Id, Commit=lambda q: call("stairs.Commit"),
+    db.StairsEditScope = lambda doc, n: types.SimpleNamespace(Start=lambda a, b: Element("Stairs").Id, Commit=lambda q: call("stairs.Commit"),
                                                                  Cancel=lambda: None)
     arch.StairsRun = types.SimpleNamespace(CreateStraightRun=lambda *a: Element("StairsRun", ActualRunWidth=0))
     arch.StairsLanding = types.SimpleNamespace(CreateAutomaticLanding=mk("StairsLanding"))
@@ -409,6 +410,15 @@ class Definition:
 if __name__ == "__main__":
     script, data = sys.argv[1], sys.argv[2]
     install("--with-families" in sys.argv)
+    if "--api" in sys.argv:
+        # keep only the names that really exist in each namespace of the Revit API (member list taken from RevitAPI.xml),
+        # so an import from the wrong namespace fails here as it does in Revit
+        api = {m[2:] for m in json.load(open(sys.argv[sys.argv.index("--api") + 1])) if m.startswith("T:")}
+        for modname in ("Autodesk.Revit.DB", "Autodesk.Revit.DB.Architecture", "Autodesk.Revit.DB.Structure"):
+            mod = sys.modules[modname]
+            for attr in [a for a in vars(mod) if not a.startswith("_")]:
+                if modname + "." + attr not in api:
+                    delattr(mod, attr)
     dwg = sys.argv[sys.argv.index("--dwg") + 1] if "--dwg" in sys.argv else None
     g = {"IN": [data, dwg], "__name__": "__dynamo__"}
     exec(compile(open(script, encoding="utf-8").read(), script, "exec"), g)
