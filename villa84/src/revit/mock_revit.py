@@ -1,6 +1,6 @@
 """Run villa84_build.py against a small fake of the Revit / Dynamo API, to catch Python errors before it reaches Revit.
 
-  python mock_revit.py villa84_build.py villa84-revit-data.json [--with-families] [--dwg survey.dwg] [--api members.json]
+  python mock_revit.py villa84_build.py villa84-revit-data.json [--with-families] [--dwg survey.dwg] [--api members.json] [--host dynamo|agent|run]
 Prints the script's report and a count of the fake API calls.
 """
 import math
@@ -307,11 +307,23 @@ class ProjectLocation:
         return t
 
 
+class App:
+    DefaultProjectTemplate = ""
+    VersionNumber = "2027"
+
+    def NewProjectDocument(self, template):
+        call("app.NewProjectDocument")
+        return Doc()
+
+
 class Doc:
     def __init__(self):
         self.Create = Creator()
         self.ActiveProjectLocation = ProjectLocation()
-        self.Application = Anything("app")
+        self.Application = App()
+
+    def SaveAs(self, path, opts=None):
+        call("doc.SaveAs")
 
     def GetElement(self, eid):
         return next((e for e in REG if e.Id.Equals(eid)), Element("Unknown"))
@@ -340,6 +352,8 @@ def install(with_families):
     db.ProjectPosition = lambda *a: a
     db.DWGImportOptions = lambda: types.SimpleNamespace()
     db.ImportUnit = types.SimpleNamespace(Meter="Meter", Default="Default")
+    db.SaveAsOptions = lambda: types.SimpleNamespace(OverwriteExistingFile=False)
+    db.UnitSystem = EnumNS("UnitSystem")
     db.LinkElementId = lambda i: i
     db.ScheduleSortGroupField = lambda i: i
     db.HostObjectUtils = types.SimpleNamespace(GetSideFaces=lambda w, s: ListOf(["face:%s:%s" % (w.Name, s)]))
@@ -420,9 +434,20 @@ if __name__ == "__main__":
                 if modname + "." + attr not in api:
                     delattr(mod, attr)
     dwg = sys.argv[sys.argv.index("--dwg") + 1] if "--dwg" in sys.argv else None
-    g = {"IN": [data, dwg], "__name__": "__dynamo__"}
+    host = sys.argv[sys.argv.index("--host") + 1] if "--host" in sys.argv else "dynamo"
+    doc = sys.modules["RevitServices.Persistence"].DocumentManager.Instance.CurrentDBDocument
+    if host == "dynamo":
+        g = {"IN": [data, dwg], "__name__": "__dynamo__"}
+    elif host == "agent":  # the pyRevit agent runtime injects these and reads `result`
+        g = {"doc": doc, "uidoc": None, "app": doc.Application, "uiapp": None, "DB": sys.modules["Autodesk.Revit.DB"], "UI": None,
+             "inputs": {k: v for k, v in (("data", data), ("dwg", dwg)) if v}, "export_dir": "X:\\exports\\", "__name__": "__agent__"}
+    else:  # pyrevit run: no document open, __revit__ is the UIApplication
+        g = {"__revit__": types.SimpleNamespace(ActiveUIDocument=None, Application=App()), "__models__": [], "__batchexec__": True,
+             "__inputs__": json.dumps({k: v for k, v in (("data", data), ("dwg", dwg)) if v}), "__name__": "__pyrevit__"}
     exec(compile(open(script, encoding="utf-8").read(), script, "exec"), g)
     print("\n".join(g["OUT"]))
+    r = g.get("result")
+    print("result:", "missing" if r is None else "host=%s saved=%s errors=%d" % (r["host"], r["saved"], len(r["errors"])))
     print("\nfake API calls:", sum(CALLS.values()))
     for k in sorted(CALLS, key=lambda k: -CALLS[k])[:25]:
         print("  %-40s %d" % (k, CALLS[k]))

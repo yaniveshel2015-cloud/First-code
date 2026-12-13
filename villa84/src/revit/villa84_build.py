@@ -1,10 +1,16 @@
+#! python3
 # -*- coding: utf-8 -*-
 """Villa 84 - build a native, editable Revit model from villa84-revit-data.json.
 
-Runs inside Revit 2027 in a Dynamo Python Script node (engine: PythonNet3).
-  IN[0]  path of villa84-revit-data.json
-  IN[1]  (optional) path of the surveyor's DWG, linked into the site plan at its survey coordinates
-  OUT    a report: what was created, and every step that failed (the script continues after a failure)
+Runs inside Revit 2027 on any of three hosts (the script detects which):
+  Dynamo Python Script node (engine PythonNet3):  IN[0] the data file, IN[1] an optional survey DWG; OUT is the report.
+  pyRevit agent runtime (pyrevit agent run, or the MCP tool run_modify, engine cpython):
+      inputs {"data": "...json", "dwg": "...dwg"} (both optional); `result` is the report.
+  pyrevit run (a new Revit started from the command line):
+      --inputs {"data": ..., "dwg": ..., "save_as": ...}; it makes a new project from the architectural template,
+      builds the model and saves it as villa84.rvt next to the data file.
+When no data path is given, the data file is looked for next to the script or the .dyn, next to the DWG, and in the user's folders.
+The report says what was created and every step that failed (the script continues after a failure).
 
 Everything is made of ordinary Revit elements: levels, wall types and joined walls, doors and windows hosted in the walls,
 floors and roofs, rooms with names, numbers and areas, stairs, dimensions bound to the walls, sections, a toposolid,
@@ -14,28 +20,76 @@ import json
 import math
 import os
 import re
+import sys
 import traceback
 import uuid
 
 import clr
 
 clr.AddReference("RevitAPI")
-clr.AddReference("RevitServices")
 from Autodesk.Revit.DB import (BoundingBoxXYZ, BuiltInCategory, BuiltInParameter, CompoundStructure, Curve, CurveArray, CurveLoop,
                                DWGImportOptions, ElementId, FailureProcessingResult, FailureSeverity, FamilyInstanceReferenceType,
                                FamilySymbol, FilteredElementCollector, Floor, FloorType, HostObjectUtils, IFailuresPreprocessor, ImportPlacement,
                                Level, Line, LinkElementId, Material, MaterialFunctionAssignment, ProjectPosition, Reference, ReferenceArray,
-                               ScheduleSheetInstance, ScheduleSortGroupField, ShellLayerType, SketchPlane, StairsEditScope, Transaction,
-                               Transform, UV, View,
+                               SaveAsOptions, ScheduleSheetInstance, ScheduleSortGroupField, ShellLayerType, SketchPlane, StairsEditScope,
+                               Transaction, Transform, UnitSystem, UV, View,
                                ViewFamily, ViewFamilyType, ViewPlan, ViewSchedule, ViewSection, ViewSheet, Viewport, Wall, WallFunction,
                                WallKind, WallType, XYZ)
 from Autodesk.Revit.DB.Architecture import StairsLanding, StairsRun, StairsRunJustification
 from Autodesk.Revit.DB.Structure import StructuralType
-from RevitServices.Persistence import DocumentManager
-from RevitServices.Transactions import TransactionManager
 from System.Collections.Generic import List
 
-doc = DocumentManager.Instance.CurrentDBDocument
+
+# ------------------------------------------------------------------ host: a Dynamo node, the pyRevit agent runtime, or pyrevit run
+def _have(name):
+    try:
+        eval(name)
+        return True
+    except NameError:
+        return False
+
+
+def _find_template(app, wanted):
+    """An .rte to start the new project from: the one asked for, Revit's default, or an architectural metric template."""
+    for t in (wanted, app.DefaultProjectTemplate):
+        if t and os.path.isfile(str(t)):
+            return str(t)
+    found = []
+    for root in (r"C:\ProgramData\Autodesk\RVT " + str(app.VersionNumber), r"C:\ProgramData\Autodesk"):
+        for folder, _, names in os.walk(root):
+            found += [os.path.join(folder, n) for n in names if n.lower().endswith(".rte")]
+        if found:
+            break
+    score = lambda f: (("architect" in f.lower()) * 4 + ("metric" in f.lower()) * 2 + ("default" in f.lower()), -len(f))
+    return max(found, key=score) if found else None
+
+
+if _have("IN"):
+    HOST = "dynamo"
+    clr.AddReference("RevitServices")
+    from RevitServices.Persistence import DocumentManager
+    from RevitServices.Transactions import TransactionManager
+    doc = DocumentManager.Instance.CurrentDBDocument
+    ARGS = {"data": IN[0], "dwg": IN[1] if len(IN) > 1 else None}  # noqa: F821
+    TransactionManager.Instance.ForceCloseTransaction()
+elif _have("inputs") and _have("doc"):
+    HOST = "agent"  # pyRevit agent runtime: doc, app and inputs are injected
+    ARGS = dict(inputs or {})  # noqa: F821
+elif _have("__revit__"):
+    HOST = "pyrevit"  # pyrevit run, or a pyRevit button
+    try:
+        ARGS = json.loads(__inputs__) if _have("__inputs__") else {}  # noqa: F821
+    except Exception:
+        ARGS = {}
+    _uidoc = __revit__.ActiveUIDocument  # noqa: F821
+    doc = _uidoc.Document if _uidoc is not None else None
+    if doc is None:
+        _app = __revit__.Application  # noqa: F821
+        _tpl = _find_template(_app, ARGS.get("template"))
+        doc = _app.NewProjectDocument(_tpl) if _tpl else _app.NewProjectDocument(UnitSystem.Metric)
+else:
+    raise RuntimeError("Run this script in a Dynamo Python node, through the pyRevit agent runtime, or with pyrevit run")
+app = doc.Application
 FT = 1.0 / 0.3048
 REPORT = {"created": {}, "notes": [], "errors": []}
 
@@ -69,10 +123,18 @@ try:
         __namespace__ = _NS
 
         def PreprocessFailures(self, accessor):
+            resolved = False
             for f in list(accessor.GetFailureMessages()):
-                if f.GetSeverity() == FailureSeverity.Warning:
+                sev = f.GetSeverity()
+                if sev == FailureSeverity.Warning:
                     accessor.DeleteWarning(f)
-            return FailureProcessingResult.Continue
+                elif sev == FailureSeverity.Error and f.HasResolutions():
+                    try:
+                        accessor.ResolveFailure(f)
+                        resolved = True
+                    except Exception:
+                        pass
+            return FailureProcessingResult.ProceedWithCommit if resolved else FailureProcessingResult.Continue
 
     QUIET = _Quiet
 except Exception:
@@ -159,8 +221,17 @@ def is_data(path):
         return False
 
 
+def script_folder():
+    try:
+        return os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        return None
+
+
 def dyn_folder():
     """The folder of the open .dyn file, when Dynamo for Revit tells it."""
+    if HOST != "dynamo":
+        return None
     try:
         clr.AddReference("DynamoRevitDS")
         import Dynamo  # noqa: F401
@@ -202,7 +273,9 @@ def find_data(given, dwg):
     if given and os.path.isfile(str(given)) and is_data(str(given)):
         return str(given)
     near = []
-    for f in (str(given) if given else None, dyn_folder(), os.path.dirname(str(dwg)) if dwg else None):
+    folders = [str(given) if given else None, script_folder(), dyn_folder(), os.path.dirname(str(dwg)) if dwg else None,
+               os.environ.get("VILLA84_DIR")] + [p for p in sys.path if p and os.path.isdir(p)]
+    for f in folders:
         if not f:
             continue
         for g in (f, os.path.dirname(f), os.path.join(f, "03-revit")):
@@ -225,10 +298,9 @@ def find_data(given, dwg):
                   + DATA_NAME + ". לא נמצא קובץ הנתונים: לוחצים Browse בצומת הראשון ובוחרים את הקובץ")
 
 
-dwg_path = IN[1] if len(IN) > 1 else None  # noqa: F821
-data_path = find_data(IN[0], dwg_path)  # noqa: F821  (Dynamo input)
+dwg_path = ARGS.get("dwg") or None
+data_path = find_data(ARGS.get("data"), dwg_path)
 D = json.load(open(str(data_path), encoding="utf-8"))
-TransactionManager.Instance.ForceCloseTransaction()
 
 LEVEL = {}
 LEVEL_Z = {L["key"]: L["elevation"] for L in D["levels"]}
@@ -865,13 +937,30 @@ transaction("survey DWG", link_survey)
 schedule = transaction("room schedule", make_schedule)
 transaction("sheets", lambda: make_sheets(schedule))
 
-lines = ["Villa 84 - Revit model built from " + str(data_path), ""]
+saved = None
+if HOST == "pyrevit":  # pyrevit run quits Revit when the script ends, so the new project is saved here
+    saved = ARGS.get("save_as") or os.path.join(os.path.dirname(str(data_path)), "villa84.rvt")
+    try:
+        sao = SaveAsOptions()
+        sao.OverwriteExistingFile = True
+        doc.SaveAs(str(saved), sao)
+    except Exception:
+        fail("save as " + str(saved))
+        saved = None
+
+lines = ["Villa 84 - Revit model built from " + str(data_path) + " (host: " + HOST + ")", ""]
 lines += ["%-26s %d" % (k, v) for k, v in sorted(REPORT["created"].items())]
 lines += [""] + ["note: " + n for n in REPORT["notes"]]
+if saved:
+    lines += ["saved: " + str(saved)]
 lines += [""] + (["failed: " + e for e in REPORT["errors"]] or ["no failures"])
 try:
     with open(os.path.join(os.path.dirname(str(data_path)), "villa84-revit-report.txt"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
 except Exception:
     pass
+if HOST == "pyrevit":
+    print("\n".join(lines))
+result = {"host": HOST, "data_file": str(data_path), "saved": saved, "created": REPORT["created"], "notes": REPORT["notes"],
+          "errors": REPORT["errors"], "report": "\n".join(lines)}
 OUT = lines

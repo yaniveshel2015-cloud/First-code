@@ -42,6 +42,7 @@ for fn in ("villa84.dyn", "villa84-revit-data.json"):
     shutil.copy(os.path.join(out, "revit", fn), dirs["03-revit"])
 shutil.copy(os.path.join(HERE, "revit", "villa84_build.py"), dirs["03-revit"])
 shutil.copy(os.path.join(HERE, "README-revit-he.txt"), dirs["03-revit"])
+shutil.copy(os.path.join(HERE, "PROMPT-claude-local-he.txt"), dirs["03-revit"])
 for fn in sorted(os.listdir(os.path.join(out, "deliver"))):
     if fn.endswith(".glb"):
         shutil.copy(os.path.join(out, "deliver", fn), dirs["04-3d"])
