@@ -30,7 +30,7 @@ clr.AddReference("RevitAPI")
 from Autodesk.Revit.DB import (BoundingBoxXYZ, BuiltInCategory, BuiltInParameter, CompoundStructure, Curve, CurveArray, CurveLoop,
                                DWGImportOptions, ElementId, EndCapCondition, FailureProcessingResult, FailureSeverity, FamilyInstanceReferenceType,
                                FamilySymbol, FilteredElementCollector, Floor, FloorType, HostObjectUtils, IFailuresPreprocessor, ImportPlacement,
-                               Level, Line, LinkElementId, Material, MaterialFunctionAssignment, ProjectPosition, Reference, ReferenceArray,
+                               Level, Line, LinkElementId, Material, MaterialFunctionAssignment, PlanViewPlane, ProjectPosition, Reference, ReferenceArray,
                                SaveAsOptions, ScheduleSheetInstance, ScheduleSortGroupField, ShellLayerType, SketchPlane, StairsEditScope,
                                Transaction, Transform, UnitSystem, UV, View,
                                ViewFamily, ViewFamilyType, ViewPlan, ViewSchedule, ViewSection, ViewSheet, Viewport, Wall, WallFunction,
@@ -853,6 +853,32 @@ def make_sections():
 
 
 # ------------------------------------------------------------------ 11. site: toposolid, plot boundary, building line, survey DWG
+def site_views():
+    """The site plan looks down from above the roof; the floor plans do not show the terrain."""
+    try:
+        site = PLAN["site"]
+        g = LEVEL["G"].Id
+        rng = site.GetViewRange()
+        for plane, off in ((PlanViewPlane.TopClipPlane, 40.0), (PlanViewPlane.BottomClipPlane, -15.0), (PlanViewPlane.ViewDepthPlane, -15.0)):
+            rng.SetLevelId(plane, g)
+            rng.SetOffset(plane, ft(off))
+        rng.SetOffset(PlanViewPlane.CutPlane, ft(30.0))
+        site.SetViewRange(rng)
+        count("site plan view range")
+    except Exception:
+        fail("site plan view range")
+    for key, view in PLAN.items():
+        if key == "site":
+            continue
+        for cat in (BuiltInCategory.OST_Toposolid, BuiltInCategory.OST_Topography):
+            try:
+                cid = ElementId(cat)
+                if view.CanCategoryBeHidden(cid):
+                    view.SetCategoryHidden(cid, True)
+            except Exception:
+                fail("hide terrain in plan " + key)
+
+
 def make_site():
     S = D["site"]
     pts = List[XYZ]()
@@ -862,8 +888,24 @@ def make_site():
     try:
         from Autodesk.Revit.DB import Toposolid, ToposolidType
         tt = next(iter(FilteredElementCollector(doc).OfClass(ToposolidType)), None)
-        Toposolid.Create(doc, pts, tt.Id, LEVEL["G"].Id)
-        count("toposolid")
+        try:
+            # the terrain with the footprint of the building cut out of it, so the ground does not fill the rooms
+            xs = [p[0] for p in S["topo_points"]]
+            ys = [p[1] for p in S["topo_points"]]
+            loops = List[CurveLoop]()
+            loops.Add(curve_loop([(min(xs), min(ys)), (max(xs), min(ys)), (max(xs), max(ys)), (min(xs), max(ys))], 0))
+            holes = 0
+            for f in D["floors"]:
+                if f["kind"] == "floor" and f["level"] == "G":
+                    loops.Add(curve_loop(f["loops"][0], 0))
+                    holes += 1
+            Toposolid.Create(doc, loops, pts, tt.Id, LEVEL["G"].Id)
+            count("toposolid")
+            count("excavations in the toposolid", holes)
+        except Exception:
+            fail("toposolid with the building cut out (made without the cut)")
+            Toposolid.Create(doc, pts, tt.Id, LEVEL["G"].Id)
+            count("toposolid")
         made = True
     except Exception:
         fail("toposolid")
@@ -982,6 +1024,7 @@ transaction("dimension chains", make_chains)
 transaction("exterior dimensions", make_exterior_dims)
 transaction("sections", make_sections)
 transaction("site", make_site)
+transaction("site views", site_views)
 transaction("survey DWG", link_survey)
 schedule = transaction("room schedule", make_schedule)
 transaction("sheets", lambda: make_sheets(schedule))

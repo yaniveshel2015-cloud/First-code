@@ -160,6 +160,18 @@ class Element:
     def GetPlaneReference(self):
         return "ref:" + self.Name
 
+    def GetViewRange(self):
+        return types.SimpleNamespace(SetLevelId=lambda p, i: None, SetOffset=lambda p, o: None)
+
+    def SetViewRange(self, r):
+        call("ViewPlan.SetViewRange")
+
+    def CanCategoryBeHidden(self, cid):
+        return True
+
+    def SetCategoryHidden(self, cid, hide):
+        call("View.SetCategoryHidden")
+
     def Activate(self):
         pass
 
@@ -363,6 +375,7 @@ def install(with_families):
     db.CompoundStructure = types.SimpleNamespace(
         CreateSingleLayerCompoundStructure=lambda *a: types.SimpleNamespace(EndCap="EndCapCondition.Exterior"))
     db.EndCapCondition = EnumNS("EndCapCondition")
+    db.PlanViewPlane = EnumNS("PlanViewPlane")
     db.ProjectPosition = lambda *a: a
     db.DWGImportOptions = lambda: types.SimpleNamespace()
     db.ImportUnit = types.SimpleNamespace(Meter="Meter", Default="Default")
