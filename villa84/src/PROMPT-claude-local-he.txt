@@ -8,8 +8,8 @@
 הסקריפט כבר מותאם ל־Agent Runtime: הוא מזהה את doc ו־inputs שמוזרקים אליו, ומחזיר result עם דוח.
 
 עשה כך, בסדר הזה:
-1. בדוק את החיבור עם get_context (או בטרמינל: pyrevit agent status). אם אין סשן פעיל, בקש ממני לפתוח ברוויט
-   pyRevit > Agent Panel וללחוץ Start.
+1. בדוק את החיבור עם get_context (או בטרמינל: pyrevit agent status). ב־pyRevit 7.0 ו־7.1 אין Agent Panel ואין צורך
+   בסשן. רק אם הכלי מחזיר session_inactive, בקש ממני לפתוח ברוויט pyRevit > Agent Panel וללחוץ Start.
 2. ודא שהמסמך הפעיל הוא פרויקט חדש וריק מתבנית אדריכלית מטרית. אם לא, בקש ממני לפתוח אחד. אל תבנה על מודל קיים.
 3. קרא את הקובץ C:\villa84\03-revit\villa84_build.py כמו שהוא, ושלח את כל התוכן שלו ל־run_modify עם:
    engine="cpython", timeout_s=1800, title="Villa 84",

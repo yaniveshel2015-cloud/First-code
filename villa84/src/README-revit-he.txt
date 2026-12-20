@@ -27,7 +27,8 @@
 --------------------------------------------------------
   1. ב־CMD:   pyrevit configs agent enable
   2. פותחים Revit 2027 ופרויקט חדש מתבנית אדריכלית מטרית (File > New > Project > Architectural Template).
-  3. בלשונית pyRevit לוחצים Agent Panel, מסמנים את הפרויקט, ולוחצים Start.
+  3. בגרסאות pyRevit 7.0 ו־7.1 אין מה ללחוץ כאן: מספיק שבהגדרות של pyRevit מופיע Agent host is listening.
+     רק אם בתפריט הנפתח של pyRevit יש כפתור Agent Panel (גרסאות חדשות יותר): לוחצים עליו, מסמנים את הפרויקט ולוחצים Start.
   4. ב־CMD:   pyrevit agent status          צריך להופיע Revit 2027 ... responding
   5. ב־CMD, שורה אחת:
        pyrevit agent run C:\villa84\03-revit\villa84_build.py --mode=modify --engine=cpython --timeout=1800 --workspace=C:\villa84\03-revit --title="Villa 84"
@@ -66,7 +67,8 @@
   ולכן Claude בענן (באתר או באפליקציה, בלי חיבור למחשב) לא מגיע אליו.
   1. ב־CMD:   pyrevit configs agent enable
               pyrevit mcp install claude
-  2. ברוויט: pyRevit > Reload (או הפעלה מחדש), פותחים פרויקט חדש, Agent Panel > Start.
+  2. ברוויט: pyRevit > Reload (או הפעלה מחדש), ופותחים פרויקט חדש.
+     בגרסאות 7.0 ו־7.1 זה הכול. אם יש כפתור Agent Panel (גרסאות חדשות יותר), לוחצים עליו ואז Start.
   3. פותחים סשן חדש של Claude Code על המחשב (אפליקציית Claude > Claude Code, או הפקודה claude בטרמינל).
      רק סשן שנפתח אחרי הרישום רואה את הכלים של pyRevit.
   4. מדביקים לו את ההודעה שבקובץ PROMPT-claude-local-he.txt. הוא יריץ את הסקריפט דרך run_modify.
