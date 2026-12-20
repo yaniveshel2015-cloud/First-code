@@ -1,0 +1,682 @@
+/* צעד צעד — לוגיקה טהורה (בלי DOM): תאריכים, תוכנית, התקדמות, סיכום שבועי.
+   רץ גם בדפדפן וגם ב-node (לבדיקות). */
+(function (root) {
+  'use strict';
+  var isNode = typeof module !== 'undefined' && module.exports;
+  var D = isNode ? require('./data.js') : root.TZ.data;
+  var L = {};
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function has(arr, x) { return !!arr && arr.indexOf(x) !== -1; }
+  L.clone = clone;
+  L.pad = pad;
+
+  /* ---------- תאריכים (שבוע מתחיל ביום ראשון) ---------- */
+  L.ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  L.parse = function (s) { var p = String(s).split('-'); return new Date(+p[0], +p[1] - 1, +p[2], 12, 0, 0); };
+  L.today = function () { return L.ymd(new Date()); };
+  L.addDays = function (s, n) { var d = L.parse(s); d.setDate(d.getDate() + n); return L.ymd(d); };
+  L.dow = function (s) { return L.parse(s).getDay(); };
+  L.weekStart = function (s) { return L.addDays(s, -L.dow(s)); };
+  L.diffDays = function (a, b) { return Math.round((L.parse(b) - L.parse(a)) / 86400000); };
+  L.toMin = function (hm) { var p = String(hm || '0:0').split(':'); return (+p[0]) * 60 + (+p[1] || 0); };
+  L.fromMin = function (m) { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+  L.fmtDate = function (s) { var d = L.parse(s); return d.getDate() + '.' + (d.getMonth() + 1); };
+  L.fmtDateLong = function (s) { var d = L.parse(s); return 'יום ' + D.DAYS[d.getDay()] + ', ' + d.getDate() + '.' + (d.getMonth() + 1); };
+  L.fmtClock = function (sec) { sec = Math.max(0, Math.round(sec)); return pad(Math.floor(sec / 60)) + ':' + pad(sec % 60); };
+  L.num = function (n) { return (Math.round(n * 10) / 10).toString(); };
+  /* ספירה בעברית: ״הליכה אחת״ או ״3 הליכות״ */
+  L.cnt = function (n, one, many) { return n === 1 ? one : n + ' ' + many; };
+
+  /* ---------- פרופיל ותוכנית התחלתיים ---------- */
+  L.newPlan = function (today) {
+    var st = D.STAGES[0];
+    return {
+      startDate: today,
+      stage: 0, stageSince: today,
+      sets: st.sets, repMin: st.repMin, repMax: st.repMax, restSec: st.restSec, holdSec: st.holdSec,
+      strengthDays: [0], trainTime: '18:00',
+      short: false, hold: false, avoid: [], avoidClear: 0,
+      workouts: L.buildWorkouts(1, []),
+      customEx: {},
+      cardioDays: [2, 4], cardioMin: 20,
+      slots: clone(D.SLOTS), menu: clone(D.MENU), menuMode: 'varied', myMeals: {},
+      portion: 'normal', quick: false, tips: [],
+      water: 8, wake: '06:30', sleepHours: 7.5,
+      focus: null
+    };
+  };
+
+  L.newProfile = function (id, name, gender, color, today) {
+    return {
+      id: id, name: name, gender: gender, color: color,
+      setupDone: false,
+      info: { age: null, height: null },
+      plan: L.newPlan(today),
+      days: {}, workouts: [], metrics: [], labs: [], checkins: [],
+      badges: {}, changes: [], session: null
+    };
+  };
+
+  L.newState = function (today) {
+    return {
+      v: 1, active: 'eli', device: 'both', welcomed: false, sound: true,
+      profiles: {
+        eli: L.newProfile('eli', 'אלי', 'm', 'teal', today),
+        sigalit: L.newProfile('sigalit', 'סיגלית', 'f', 'berry', today)
+      }
+    };
+  };
+
+  /* פנייה בלשון זכר/נקבה */
+  L.g = function (profile, m, f) { return profile.gender === 'f' ? f : m; };
+
+  /* ---------- תרגילים ואימונים ---------- */
+  L.ex = function (profile, id) {
+    return D.EXERCISES[id] || (profile && profile.plan.customEx && profile.plan.customEx[id]) || null;
+  };
+
+  /* מחליף תרגילים שמעמיסים על אזור כואב בחלופה עדינה */
+  L.applyAvoid = function (list, avoid) {
+    if (!avoid || !avoid.length) return list.slice();
+    function stresses(id) {
+      var e = D.EXERCISES[id];
+      if (!e || !e.sub) return false;
+      for (var i = 0; i < avoid.length; i++) if (e.sub[avoid[i]]) return true;
+      return false;
+    }
+    var out = [];
+    list.forEach(function (id) {
+      if (!stresses(id)) { if (!has(out, id)) out.push(id); return; }
+      var e = D.EXERCISES[id], pick = null, safe = [];
+      avoid.forEach(function (region) {
+        (e.sub[region] || []).forEach(function (alt) { if (!stresses(alt) && !has(safe, alt)) safe.push(alt); });
+      });
+      for (var i = 0; i < safe.length && !pick; i++) {
+        if (!has(out, safe[i]) && !has(list, safe[i])) pick = safe[i];
+      }
+      if (pick) out.push(pick);
+    });
+    return out;
+  };
+
+  L.buildWorkouts = function (level, avoid, keepFrom) {
+    var t = D.TEMPLATES[level] || D.TEMPLATES[1], out = {};
+    ['A', 'B'].forEach(function (k) {
+      out[k] = L.applyAvoid(t[k], avoid || []);
+      /* תרגילים שהמשתמש יצר בעצמו נשמרים גם כשהרשימה מתחדשת */
+      if (keepFrom && keepFrom[k]) keepFrom[k].forEach(function (id) { if (/^c_/.test(id) && !has(out[k], id)) out[k].push(id); });
+    });
+    return out;
+  };
+
+  L.setStage = function (plan, stage, today) {
+    stage = Math.max(0, Math.min(D.STAGES.length - 1, stage));
+    var prev = D.STAGES[plan.stage], st = D.STAGES[stage];
+    plan.stage = stage; plan.stageSince = today;
+    plan.sets = st.sets; plan.repMin = st.repMin; plan.repMax = st.repMax;
+    plan.restSec = st.restSec; plan.holdSec = st.holdSec;
+    if (!prev || prev.level !== st.level) plan.workouts = L.buildWorkouts(st.level, plan.avoid, plan.workouts);
+    return plan;
+  };
+
+  /* רשימת התרגילים לאימון בפועל. אימון קצר: 4 הראשונים והאחרון. */
+  L.sessionList = function (plan, key) {
+    var list = (plan.workouts[key] || plan.workouts.A || []).slice();
+    if (plan.short && list.length > 5) list = list.slice(0, 4).concat(list.slice(-1));
+    return list;
+  };
+
+  L.nextKey = function (profile) {
+    var p = profile.plan, last = profile.workouts[profile.workouts.length - 1];
+    var alternate = p.strengthDays.length >= 2 || p.stage >= 2;
+    if (!alternate || !last) return 'A';
+    return last.key === 'A' ? 'B' : 'A';
+  };
+
+  L.lastLog = function (profile, exId) {
+    for (var i = profile.workouts.length - 1; i >= 0; i--) {
+      var items = profile.workouts[i].items || [];
+      for (var j = 0; j < items.length; j++) {
+        if (items[j].ex === exId && items[j].sets.some(function (s) { return s.done; })) {
+          return { item: items[j], date: profile.workouts[i].date };
+        }
+      }
+    }
+    return null;
+  };
+
+  /* יעד לתרגיל: סטים, חזרות, משקל מוצע, והסבר קצר למה */
+  L.target = function (profile, exId) {
+    var plan = profile.plan, ex = L.ex(profile, exId) || {}, last = L.lastLog(profile, exId);
+    var t = { sets: plan.sets, repMin: plan.repMin, repMax: plan.repMax, reps: plan.repMax, w: null, sec: null, note: '', track: ex.track || 'r' };
+    var step = ex.step || 1;
+    var done = last ? last.item.sets.filter(function (s) { return s.done; }) : [];
+    var feel = last ? last.item.feel : null;
+
+    if (t.track === 't' || t.track === 'wt') {
+      var base = t.track === 'wt' ? Math.max(plan.holdSec, 30) : plan.holdSec;
+      if (!done.length) t.sec = base;
+      else {
+        var lastSec = Math.max.apply(null, done.map(function (s) { return s.s || 0; })) || base;
+        t.sec = (feel === 'hard' || plan.hold) ? lastSec : Math.min(lastSec + 5, 90);
+        t.note = t.sec > lastSec ? 'בפעם הקודמת החזקת ' + lastSec + ' שניות. מוסיפים 5.' : 'אותו זמן כמו בפעם הקודמת.';
+      }
+    }
+    if (t.track === 'wr' || t.track === 'wt') {
+      if (!done.length) {
+        t.w = ex.start ? ex.start[profile.gender === 'f' ? 0 : 1] : 0;
+        t.note = 'משקל פתיחה מוצע. קל מדי או כבד מדי? משנים בחופשיות.';
+      } else {
+        var lastW = Math.max.apply(null, done.map(function (s) { return s.w || 0; }));
+        var minReps = Math.min.apply(null, done.map(function (s) { return s.r || 0; }));
+        if (t.track === 'wt') {
+          t.w = lastW;
+        } else if (plan.hold) {
+          t.w = lastW; t.note = 'השבוע נשארים על אותו משקל.';
+        } else if (minReps < plan.repMin - 3) {
+          t.w = Math.max(0, lastW - step); t.note = 'בפעם הקודמת זה היה כבד. מורידים מעט ושומרים על טכניקה.';
+        } else if (feel === 'hard' || minReps < plan.repMin) {
+          t.w = lastW; t.note = 'אותו משקל, עד שכל החזרות יוצאות נקיות.';
+        } else if (minReps >= plan.repMax) {
+          t.w = lastW + step; t.reps = plan.repMin;
+          t.note = 'בפעם הקודמת כל החזרות הצליחו עם ' + L.num(lastW) + ' ק״ג. מעלים משקל.';
+        } else {
+          t.w = lastW; t.note = 'אותו משקל. מנסים להוסיף חזרה אחת בכל סט.';
+        }
+      }
+    }
+    /* המשקולות בחדר הכושר מגיעות עד 20 ק״ג */
+    var cap = ex.maxW || (/משקול/.test(ex.equip || '') ? 20 : null);
+    if (cap && t.w != null && t.w > cap) { t.w = cap; t.reps = plan.repMax; t.note = 'זו המשקולת הכבדה ביותר בחדר. מתקדמים בחזרות ובקצב איטי יותר.'; }
+    t.maxW = cap || 200;
+    if (t.track === 'r' && done.length) {
+      var minR = Math.min.apply(null, done.map(function (s) { return s.r || 0; }));
+      if (minR >= plan.repMax && feel === 'easy') t.note = 'זה כבר קל. אפשר להחליף לגרסה מתקדמת יותר בעריכת האימון.';
+    }
+    return t;
+  };
+
+  /* ---------- היום ---------- */
+  L.day = function (profile, date) { return profile.days[date] || {}; };
+
+  L.workoutOn = function (profile, date) {
+    for (var i = profile.workouts.length - 1; i >= 0; i--) if (profile.workouts[i].date === date) return profile.workouts[i];
+    return null;
+  };
+
+  L.dayPlan = function (profile, date) {
+    var p = profile.plan, d = L.dow(date);
+    var strength = has(p.strengthDays, d);
+    var cardio = !strength && has(p.cardioDays, d);
+    /* אימון כוח שפוספס מוקדם יותר השבוע אפשר להשלים היום */
+    var makeup = false;
+    if (!strength) {
+      var ws = L.weekStart(date), planned = 0, done = 0;
+      for (var i = 0; i < d; i++) if (has(p.strengthDays, i) && L.addDays(ws, i) >= p.startDate) planned++;
+      profile.workouts.forEach(function (w) { if (w.date >= ws && w.date < date) done++; });
+      makeup = planned > done;
+    }
+    return { strength: strength, cardio: cardio, makeup: makeup, cardioMin: p.cardioMin };
+  };
+
+  L.slotsOn = function (plan) {
+    return plan.slots.filter(function (s) { return s.on; }).sort(function (a, b) { return L.toMin(a.time) - L.toMin(b.time); });
+  };
+
+  L.mealOptions = function (plan, slotId) {
+    return (D.MEALS[slotId] || []).concat((plan.myMeals && plan.myMeals[slotId]) || []);
+  };
+  L.mealById = function (plan, slotId, id) {
+    var list = L.mealOptions(plan, slotId);
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  };
+  L.plannedMeal = function (plan, date, slotId) {
+    var menu = plan.menu[L.dow(date)] || {};
+    return L.mealById(plan, slotId, menu[slotId]) || L.mealOptions(plan, slotId)[0] || null;
+  };
+
+  L.dayTasks = function (profile, date) {
+    var p = profile.plan, day = L.day(profile, date), dp = L.dayPlan(profile, date), tasks = [];
+    tasks.push({ id: 'sleep', kind: 'sleep', time: p.wake, done: day.sleep != null });
+    L.slotsOn(p).forEach(function (s) {
+      var m = (day.meals || {})[s.id];
+      tasks.push({ id: 'meal:' + s.id, kind: 'meal', slot: s, time: s.time, done: !!(m && m.done) });
+    });
+    var w = L.workoutOn(profile, date);
+    if (dp.strength || w) tasks.push({ id: 'workout', kind: 'workout', time: p.trainTime, done: !!w });
+    else if (dp.cardio || (day.walk && day.walk.min > 0)) tasks.push({ id: 'walk', kind: 'walk', time: p.trainTime, done: !!(day.walk && day.walk.min > 0) });
+    tasks.sort(function (a, b) { return L.toMin(a.time) - L.toMin(b.time); });
+    tasks.push({ id: 'water', kind: 'water', time: null, done: (day.water || 0) >= p.water });
+    return tasks;
+  };
+
+  L.dayScore = function (profile, date) {
+    var t = L.dayTasks(profile, date), done = t.filter(function (x) { return x.done; }).length;
+    return { done: done, total: t.length, pct: t.length ? done / t.length : 0 };
+  };
+
+  L.isActiveDay = function (profile, date) { return L.dayScore(profile, date).pct >= 0.5; };
+
+  L.streak = function (profile, today) {
+    var d = today, n = 0;
+    if (!L.isActiveDay(profile, d)) d = L.addDays(d, -1);
+    while (d >= profile.plan.startDate && L.isActiveDay(profile, d) && n < 1000) { n++; d = L.addDays(d, -1); }
+    return n;
+  };
+
+  L.weekNumber = function (profile, today) {
+    return Math.max(1, Math.floor(L.diffDays(L.weekStart(profile.plan.startDate), today) / 7) + 1);
+  };
+
+  L.bedtime = function (plan) { return L.fromMin(L.toMin(plan.wake) - Math.round(plan.sleepHours * 60)); };
+  L.winddown = function (plan) { return L.fromMin(L.toMin(plan.wake) - Math.round(plan.sleepHours * 60) - 30); };
+
+  L.lastMetric = function (profile, field) {
+    for (var i = profile.metrics.length - 1; i >= 0; i--) if (profile.metrics[i][field] != null) return profile.metrics[i];
+    return null;
+  };
+  L.firstMetric = function (profile, field) {
+    for (var i = 0; i < profile.metrics.length; i++) if (profile.metrics[i][field] != null) return profile.metrics[i];
+    return null;
+  };
+
+  /* מנות חלבון ביום: כ-1.2 גרם לק״ג, מנה היא כ-25 גרם */
+  L.proteinServings = function (profile) {
+    var m = L.lastMetric(profile, 'weight'), n = m ? Math.round(m.weight * 1.2 / 25) : 4;
+    n = Math.max(3, Math.min(6, n));
+    if (profile.plan.portion === 'plus') n = Math.min(6, n + 1);
+    return n;
+  };
+
+  /* ---------- סיכום שבוע ---------- */
+  L.weekStats = function (profile, ws, today) {
+    var p = profile.plan, s = {
+      ws: ws, strengthDone: 0, strengthPlan: 0, walksDone: 0, walksPlan: 0, walkMin: 0,
+      mealsDone: 0, mealsPlan: 0, sleepSum: 0, sleepN: 0, sleepAvg: 0, sleepHits: 0,
+      waterSum: 0, waterHits: 0, activeDays: 0, days: 0, weightDelta: null, waistDelta: null
+    };
+    var slots = L.slotsOn(p).length;
+    for (var i = 0; i < 7; i++) {
+      var d = L.addDays(ws, i);
+      if (d < p.startDate) continue;
+      var future = today && d > today;
+      if (has(p.strengthDays, i)) s.strengthPlan++;
+      else if (has(p.cardioDays, i)) s.walksPlan++;
+      if (future) continue;
+      s.days++;
+      var day = L.day(profile, d);
+      s.mealsPlan += slots;
+      if (day.meals) Object.keys(day.meals).forEach(function (k) { if (day.meals[k] && day.meals[k].done) s.mealsDone++; });
+      if (day.walk && day.walk.min > 0) { s.walksDone++; s.walkMin += day.walk.min; }
+      if (day.sleep != null) { s.sleepSum += day.sleep; s.sleepN++; if (day.sleep >= p.sleepHours - 0.5) s.sleepHits++; }
+      s.waterSum += day.water || 0;
+      if ((day.water || 0) >= p.water) s.waterHits++;
+      if (L.isActiveDay(profile, d)) s.activeDays++;
+    }
+    s.mealsDone = Math.min(s.mealsDone, s.mealsPlan);
+    var we = L.addDays(ws, 6);
+    profile.workouts.forEach(function (w) { if (w.date >= ws && w.date <= we) s.strengthDone++; });
+    s.sleepAvg = s.sleepN ? s.sleepSum / s.sleepN : 0;
+    s.waterAvg = s.days ? s.waterSum / s.days : 0;
+    ['weight', 'waist'].forEach(function (f) {
+      var before = null, inWeek = null;
+      profile.metrics.forEach(function (m) {
+        if (m[f] == null) return;
+        if (m.date < ws) before = m;
+        else if (m.date <= we) { if (!before) before = before || m; inWeek = m; }
+      });
+      if (before && inWeek && before !== inWeek) s[f + 'Delta'] = Math.round((inWeek[f] - before[f]) * 10) / 10;
+    });
+    return s;
+  };
+
+  /* איזה שבוע ממתין לסיכום. נפתח ביום שישי ונשאר פתוח עד שממלאים. */
+  L.checkinTarget = function (profile, today) {
+    var ws = L.weekStart(today);
+    var target = L.dow(today) >= 5 ? ws : L.addDays(ws, -7);
+    if (L.addDays(target, 6) < profile.plan.startDate) return null;
+    /* צריך לפחות 3 ימים של תוכנית בשבוע הזה כדי שיהיה מה לסכם */
+    if (L.diffDays(profile.plan.startDate, L.addDays(target, 6)) < 2) return null;
+    var done = profile.checkins.some(function (c) { return c.ws === target; });
+    return done ? null : target;
+  };
+
+  function dayName(i) { return 'יום ' + D.DAYS[i]; }
+
+  /* יום חדש לאימון: הרחוק ביותר מהאימונים הקיימים, עדיף באמצע השבוע */
+  L.pickDay = function (taken, blocked) {
+    var best = -1, bestScore = -1;
+    for (var d = 0; d < 7; d++) {
+      if (has(taken, d) || has(blocked, d)) continue;
+      var minDist = 7;
+      taken.forEach(function (t) { var x = Math.abs(t - d); minDist = Math.min(minDist, Math.min(x, 7 - x)); });
+      var score = (taken.length ? minDist : 3) * 10 + (d <= 4 ? 2 : d === 5 ? 1 : 0);
+      if (score > bestScore) { bestScore = score; best = d; }
+    }
+    return best;
+  };
+
+  /* מנוע ההתאמה: מקבל את תשובות הסיכום השבועי ומחזיר תוכנית מעודכנת ורשימת שינויים מוסברים */
+  L.adapt = function (profile, a, stats, today) {
+    var plan = clone(profile.plan), ch = [];
+    function say(title, why) { ch.push({ title: title, why: why }); }
+    var regionNames = { knee: 'הברכיים', back: 'הגב התחתון', shoulder: 'הכתפיים' };
+    var pains = (a.pain || []).filter(function (x) { return !!regionNames[x]; });
+    var didnt = a.didnt || [];
+    var total = profile.workouts.length;
+    var atStage = profile.workouts.filter(function (w) { return w.date >= plan.stageSince; }).length;
+    var prev = profile.checkins[profile.checkins.length - 1];
+    var hold = false, holdSaid = false, focusHint = null;
+    var wf = a.workoutFeel;
+
+    /* 1. כאבים */
+    if (pains.length) {
+      pains.forEach(function (r) { if (!has(plan.avoid, r)) plan.avoid.push(r); });
+      plan.avoidClear = 0;
+      Object.keys(plan.workouts).forEach(function (k) { plan.workouts[k] = L.applyAvoid(plan.workouts[k], plan.avoid); });
+      hold = true; holdSaid = true;
+      say('החלפנו תרגילים שמעמיסים על ' + pains.map(function (r) { return regionNames[r]; }).join(' ועל '),
+        'דיווחת על כאב. עוברים לתנועות עדינות יותר ולא מעלים משקלים. כאב חד או כאב שלא עובר תוך כמה ימים: מתייעצים עם רופא או פיזיותרפיסט.');
+    } else if (plan.avoid.length) {
+      plan.avoidClear = (plan.avoidClear || 0) + 1;
+      if (plan.avoidClear >= 2) {
+        plan.avoid = []; plan.avoidClear = 0;
+        plan.workouts = L.buildWorkouts(D.STAGES[plan.stage].level, [], plan.workouts);
+        hold = true; holdSaid = true;
+        say('החזרנו את התרגילים המלאים', 'שבועיים בלי כאבים. חוזרים בהדרגה ובמשקל קל.');
+      } else {
+        say('עוד שבוע עם התרגילים העדינים', 'השבוע לא היו כאבים. אם גם בשבוע הבא לא יהיו, נחזיר את התרגילים המלאים.');
+      }
+    }
+
+    /* 2. עומס האימון */
+    if (wf === 'hard') {
+      hold = true;
+      if (plan.sets > 2) {
+        plan.sets -= 1;
+        say('סט אחד פחות בכל תרגיל', 'האימון היה קשה מדי. מורידים עומס ונותנים לגוף להסתגל.');
+      } else if (!plan.short) {
+        plan.short = true;
+        say('אימון קצר יותר: 5 תרגילים', 'האימון היה קשה מדי. עדיף אימון קצר שמסיימים בהרגשה טובה.');
+      }
+      if (plan.restSec < 150) {
+        plan.restSec += 30;
+        say('מנוחה של ' + plan.restSec + ' שניות בין הסטים', 'מנוחה ארוכה יותר מאפשרת לבצע כל סט בטכניקה טובה.');
+      }
+      holdSaid = true;
+    } else if (wf === 'easy' && !pains.length) {
+      if (plan.short) {
+        plan.short = false;
+        say('חזרנו לאימון המלא', 'האימון הקצר כבר קל. מחזירים את כל התרגילים.');
+      } else if (plan.stage < D.STAGES.length - 1) {
+        if (atStage >= 2) {
+          L.setStage(plan, plan.stage + 1, today);
+          say('עלינו לשלב ״' + D.STAGES[plan.stage].name + '״', D.STAGES[plan.stage].about);
+        } else {
+          say('נשארים בשלב ״' + D.STAGES[plan.stage].name + '״ עוד קצת',
+            'עולים שלב אחרי שני אימונים לפחות בשלב הנוכחי. בינתיים אפשר להעלות משקל בתרגילים שמרגישים קלים.');
+        }
+      }
+    } else if (wf === 'right' && !pains.length) {
+      if (atStage >= 4 && plan.stage < D.STAGES.length - 1 && a.energy !== 'low') {
+        L.setStage(plan, plan.stage + 1, today);
+        say('עלינו לשלב ״' + D.STAGES[plan.stage].name + '״', 'ארבעה אימונים בשלב הקודם, והעומס התאים. ' + D.STAGES[plan.stage].about);
+      }
+    } else if (wf === 'none') {
+      if (prev && prev.answers && prev.answers.workoutFeel === 'none' && !plan.short) {
+        plan.short = true;
+        say('אימון קצר: 5 תרגילים, כ-25 דקות', 'שבועיים בלי אימון כוח. חוזרים עם אימון קצר. אם היום הקבוע לא נוח, אפשר לשנות אותו בהגדרות.');
+      }
+      if (!focusHint) focusHint = 'train';
+    }
+
+    /* 3. מספר אימוני הכוח */
+    if (a.freq === 'more') {
+      if (pains.length || wf === 'hard') {
+        say('עוד לא מוסיפים אימון', 'קודם מוודאים שהגוף מרגיש טוב עם העומס הנוכחי.');
+      } else if (total < 3) {
+        say('עוד לא מוסיפים אימון', 'מוסיפים אימון שני אחרי שלושה אימונים ראשונים. עד עכשיו: ' + total + '.');
+      } else if (plan.strengthDays.length >= 3) {
+        say('נשארים עם שלושה אימוני כוח', 'שלושה בשבוע הם המקסימום שמשאיר לשרירים זמן להתאושש.');
+      } else {
+        var nd = L.pickDay(plan.strengthDays, []);
+        if (nd >= 0) {
+          plan.strengthDays.push(nd); plan.strengthDays.sort();
+          plan.cardioDays = plan.cardioDays.filter(function (x) { return x !== nd; });
+          say('הוספנו אימון כוח ב' + dayName(nd), 'ביקשת להוסיף. האימונים יתחלפו בין A ל-B, עם יום מנוחה לפחות ביניהם.');
+        }
+      }
+    } else if (a.freq === 'less') {
+      if (plan.strengthDays.length > 1) {
+        var rm = plan.strengthDays.pop();
+        say('הורדנו את אימון הכוח של ' + dayName(rm), 'פחות אימונים שמגיעים אליהם עדיפים על יותר אימונים שמדלגים עליהם.');
+      } else if (!plan.short) {
+        plan.short = true;
+        say('אימון קצר: 5 תרגילים, כ-25 דקות', 'נשארים עם אימון אחד בשבוע, ומקצרים אותו.');
+      }
+    }
+
+    /* 4. הליכות */
+    if (a.walks === 'hard') {
+      if (plan.cardioMin > 15) {
+        plan.cardioMin -= 5;
+        say('הליכות של ' + plan.cardioMin + ' דקות', 'היה קשה להספיק. מקצרים, כדי שיהיה קל להתחיל.');
+      } else if (plan.cardioDays.length > 1) {
+        var rc = plan.cardioDays.pop();
+        say('הורדנו את ההליכה של ' + dayName(rc), 'היה קשה להספיק. נשארים עם פחות הליכות, ומקפידים עליהן.');
+      }
+    } else if (a.walks === 'more') {
+      if (plan.cardioDays.length < 4) {
+        var nc = L.pickDay(plan.cardioDays, plan.strengthDays);
+        if (nc >= 0) {
+          plan.cardioDays.push(nc); plan.cardioDays.sort();
+          say('הוספנו הליכה ב' + dayName(nc), 'ביקשת יותר הליכות. הליכה היא הדרך הבטוחה ביותר להוריד היקפים.');
+        }
+      } else if (plan.cardioMin < 45) {
+        plan.cardioMin += 5;
+        say('הליכות של ' + plan.cardioMin + ' דקות', 'ביקשת יותר. מוסיפים 5 דקות לכל הליכה.');
+      }
+    } else if (a.walks === 'ok' && stats && stats.walksPlan > 0 && stats.walksDone >= stats.walksPlan &&
+               plan.cardioMin < 40 && a.energy !== 'low' && !has(pains, 'knee')) {
+      plan.cardioMin += 5;
+      say('הליכות של ' + plan.cardioMin + ' דקות', 'עמדת בכל ההליכות השבוע. מוסיפים 5 דקות.');
+    }
+
+    /* 5. שינה ואנרגיה */
+    var sleptLittle = a.sleep === 'little' || (stats && stats.sleepN >= 3 && stats.sleepAvg < plan.sleepHours - 1);
+    if (sleptLittle) {
+      focusHint = 'sleep';
+      say('למיטה עד ' + L.bedtime(plan), 'שינה קצרה מעלה את התיאבון למתוק ומאטה את ההתאוששות. מתחילים להירגע ב-' + L.winddown(plan) + ', בלי מסכים.');
+    }
+    if ((a.energy === 'low' || has(didnt, 'tired')) && !holdSaid) {
+      hold = true; holdSaid = true;
+      say('לא מעלים עומס השבוע', 'אנרגיה נמוכה היא סימן להאט. נשארים על אותם משקלים ומתמקדים בשינה ובאוכל.');
+    } else if (a.energy === 'low' || has(didnt, 'tired')) hold = true;
+
+    /* 6. תזונה */
+    function slot(id) { for (var i = 0; i < plan.slots.length; i++) if (plan.slots[i].id === id) return plan.slots[i]; return null; }
+    if (a.menuEase === 'hard') {
+      if (plan.menuMode !== 'simple') {
+        plan.menuMode = 'simple'; plan.menu = clone(D.MENU_SIMPLE);
+        say('עברנו לתפריט פשוט', 'פחות החלטות: אותה ארוחת בוקר כל יום, ומעט אפשרויות לצהריים ולערב.');
+      }
+    } else if (a.menuEase === 'easy' && plan.menuMode === 'simple') {
+      plan.menuMode = 'varied'; plan.menu = clone(D.MENU);
+      say('חזרנו לתפריט המגוון', 'התפריט הפשוט כבר קל. מוסיפים גיוון.');
+    }
+    if (has(didnt, 'taste')) {
+      plan.menu = L.rotateMenu(plan);
+      say('רעננו את התפריט', 'החלפנו את המנות לאחרות. כל מנה אפשר להחליף בלחיצה, ואפשר גם להוסיף מנות משלכם.');
+    }
+    if (a.hunger === 'hungry') {
+      var s1 = slot('snack1'), s2 = slot('snack2');
+      if (s1) s1.on = true; if (s2) s2.on = true;
+      plan.portion = 'plus';
+      say('מנת חלבון וירקות גדולה יותר, ושתי ארוחות ביניים', 'רעב רב מקשה להתמיד. מוסיפים נפח ושובע בלי להוסיף סוכר.');
+    } else if (a.hunger === 'full' || has(didnt, 'noAppetite')) {
+      var sn = slot('snack1');
+      if (sn) sn.on = false;
+      plan.portion = 'small';
+      say('שלוש ארוחות קטנות וארוחת ביניים אחת', 'כשקשה לסיים ארוחות, מקטינים את המנות ומתחילים תמיד מהחלבון.');
+    } else if (a.hunger === 'ok' && plan.portion !== 'normal') {
+      plan.portion = 'normal';
+    }
+    if (has(didnt, 'sweets')) {
+      var tr = slot('treat');
+      if (tr && !tr.on) {
+        tr.on = true;
+        say('הוספנו ״מתוק מתוכנן״ אחרי ארוחת הערב', 'מתוק קטן ומתוכנן עדיף על מאבק שנגמר בחבילת עוגיות.');
+      }
+    }
+    if (has(didnt, 'snacking')) {
+      var sa = slot('snack2');
+      if (sa) sa.on = true;
+      plan.menu.forEach(function (dayMenu, i) { dayMenu.snack2 = i % 2 ? 's5' : 's2'; });
+      say('ארוחת אחר הצהריים עם חלבון', 'נשנושים מגיעים כשעובר יותר מדי זמן בלי אוכל. יוגורט חלבון או ביצה קשה סוגרים את הפער.');
+    }
+    if (has(didnt, 'noTime')) {
+      if (!plan.short && wf !== 'easy') {
+        plan.short = true;
+        say('אימון קצר: 5 תרגילים, כ-25 דקות', 'כשאין זמן, אימון קצר עדיף על אימון שלא קורה.');
+      }
+      if (!plan.quick) {
+        plan.quick = true;
+        plan.menu = L.quickMenu(plan);
+        say('מנות מהירות בתפריט', 'החלפנו את ארוחות הצהריים והערב למנות שמכינים ב-10 דקות.');
+      }
+    }
+    if (has(didnt, 'eatingOut') && !has(plan.tips, 'eatingOut')) {
+      plan.tips.push('eatingOut');
+      say('הוספנו כללים לאכילה בחוץ', 'ארבעה כללים קצרים, מופיעים בעמוד התזונה.');
+    }
+    if (has(didnt, 'forgotWater')) {
+      if (!focusHint) focusHint = 'water';
+      say('כוס מים עם כל ארוחה', 'הדרך הפשוטה לזכור: כוס לפני כל ארוחה, וכוס ליד המיטה לבוקר.');
+    }
+    if (has(didnt, 'forgotLog')) {
+      say('מסמנים פעם ביום, בערב', 'לא חייבים לסמן בזמן אמת. דקה אחת לפני השינה מספיקה.');
+    }
+
+    /* 7. קצב הירידה במשקל */
+    var ws = profile.metrics.filter(function (m) { return m.weight != null && L.diffDays(m.date, today) <= 21; });
+    if (ws.length >= 2) {
+      var span = Math.max(1, L.diffDays(ws[0].date, ws[ws.length - 1].date)) / 7;
+      var rate = (ws[ws.length - 1].weight - ws[0].weight) / span;
+      if (span >= 1 && rate < -1) {
+        var sp = slot('snack2');
+        if (sp) sp.on = true;
+        say('הירידה במשקל מהירה מדי', 'יותר מקילו בשבוע בא על חשבון השריר. מוודאים שאוכלים את כל הארוחות, כולל ארוחת ביניים עם חלבון.');
+      }
+    }
+
+    plan.hold = hold;
+    plan.focus = a.focus || focusHint || plan.focus || null;
+    if (!ch.length) say('התוכנית נשארת כמו שהיא', 'מה שעובד, לא מחליפים. ממשיכים באותו קצב.');
+    return { plan: plan, changes: ch };
+  };
+
+  /* מחליף כל מנה בתפריט לזו שאחריה ברשימה */
+  L.rotateMenu = function (plan) {
+    return plan.menu.map(function (dayMenu) {
+      var out = {};
+      Object.keys(dayMenu).forEach(function (slotId) {
+        var list = L.mealOptions(plan, slotId), idx = -1;
+        for (var i = 0; i < list.length; i++) if (list[i].id === dayMenu[slotId]) idx = i;
+        out[slotId] = list.length ? list[(idx + 1) % list.length].id : dayMenu[slotId];
+      });
+      return out;
+    });
+  };
+
+  L.quickMenu = function (plan) {
+    return plan.menu.map(function (dayMenu, d) {
+      var out = clone(dayMenu);
+      ['lunch', 'dinner'].forEach(function (slotId) {
+        var cur = L.mealById(plan, slotId, dayMenu[slotId]);
+        if (cur && has(cur.tags, 'quick')) return;
+        var quick = L.mealOptions(plan, slotId).filter(function (m) { return has(m.tags, 'quick'); });
+        if (quick.length) out[slotId] = quick[d % quick.length].id;
+      });
+      return out;
+    });
+  };
+
+  /* ---------- הישגים ---------- */
+  L.earnedBadges = function (profile, today) {
+    var got = {}, w = profile.workouts.length, walks = 0, waterDays = 0, sleepDays = 0, mealsDay = false;
+    var slots = L.slotsOn(profile.plan).length;
+    Object.keys(profile.days).forEach(function (d) {
+      var day = profile.days[d];
+      if (day.walk && day.walk.min > 0) walks++;
+      if ((day.water || 0) >= profile.plan.water) waterDays++;
+      if (day.sleep != null && day.sleep >= profile.plan.sleepHours - 0.5) sleepDays++;
+      if (day.meals && slots) {
+        var n = Object.keys(day.meals).filter(function (k) { return day.meals[k] && day.meals[k].done; }).length;
+        if (n >= slots) mealsDay = true;
+      }
+    });
+    var streak = L.streak(profile, today);
+    if (w >= 1) got.first_workout = 1;
+    if (w >= 3) got.w3 = 1;
+    if (w >= 10) got.w10 = 1;
+    if (w >= 25) got.w25 = 1;
+    if (walks >= 5) got.walk5 = 1;
+    if (walks >= 20) got.walk20 = 1;
+    if (streak >= 3) got.streak3 = 1;
+    if (streak >= 7) got.streak7 = 1;
+    if (streak >= 21) got.streak21 = 1;
+    if (mealsDay) got.meals_day = 1;
+    if (waterDays >= 7) got.water7 = 1;
+    if (sleepDays >= 5) got.sleep5 = 1;
+    if (profile.metrics.length >= 1) got.measure1 = 1;
+    var f = L.firstMetric(profile, 'waist'), l = L.lastMetric(profile, 'waist');
+    if (f && l && f.waist - l.waist >= 2) got.waist2 = 1;
+    if (f && l && f.waist - l.waist >= 5) got.waist5 = 1;
+    if (profile.checkins.length >= 1) got.checkin1 = 1;
+    if (profile.checkins.length >= 4) got.checkin4 = 1;
+    return got;
+  };
+
+  /* מוסיף הישגים חדשים לפרופיל ומחזיר את החדשים */
+  L.awardBadges = function (profile, today) {
+    var got = L.earnedBadges(profile, today), fresh = [];
+    Object.keys(got).forEach(function (id) {
+      if (!profile.badges[id]) { profile.badges[id] = today; fresh.push(id); }
+    });
+    return fresh;
+  };
+
+  /* ---------- מוטיבציה ---------- */
+  L.greeting = function (hour) {
+    if (hour >= 5 && hour < 12) return 'בוקר טוב';
+    if (hour >= 12 && hour < 17) return 'צהריים טובים';
+    if (hour >= 17 && hour < 22) return 'ערב טוב';
+    return 'לילה טוב';
+  };
+
+  L.quote = function (profile, date) {
+    var seed = L.diffDays('2024-01-01', date) + (profile.id === 'eli' ? 0 : 11);
+    return D.QUOTES[((seed % D.QUOTES.length) + D.QUOTES.length) % D.QUOTES.length];
+  };
+
+  /* שורת המאמן: משפט אחד שמתאים למצב של היום */
+  L.coach = function (profile, date) {
+    var p = profile.plan, sc = L.dayScore(profile, date), dp = L.dayPlan(profile, date), st = L.streak(profile, date);
+    var w = L.workoutOn(profile, date), day = L.day(profile, date);
+    if (sc.total && sc.done === sc.total) return 'יום מלא. כל המשימות בוצעו.';
+    if (w) return 'אימון הכוח של היום מאחוריך. עכשיו חלבון, מים ושינה טובה.';
+    if (dp.strength) return 'היום אימון כוח. ' + (p.short ? 'כ-25 דקות' : 'כ-40 דקות') + ', וזה מאחוריך.';
+    if (dp.makeup) return 'אימון הכוח של השבוע עוד מחכה. אפשר להשלים אותו היום.';
+    if (dp.cardio && !(day.walk && day.walk.min > 0)) return 'היום הליכה של ' + p.cardioMin + ' דקות, בקצב שאפשר לדבר בו.';
+    if (st >= 3) return st + ' ימים ברצף. ממשיכים את השרשרת.';
+    if (!dp.cardio) return 'יום מנוחה מאימונים. האוכל, המים והשינה עושים היום את העבודה.';
+    return L.quote(profile, date);
+  };
+
+  root.TZ = root.TZ || {};
+  root.TZ.logic = L;
+  if (isNode) module.exports = L;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
