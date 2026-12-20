@@ -28,7 +28,7 @@ import clr
 
 clr.AddReference("RevitAPI")
 from Autodesk.Revit.DB import (BoundingBoxXYZ, BuiltInCategory, BuiltInParameter, CompoundStructure, Curve, CurveArray, CurveLoop,
-                               DWGImportOptions, ElementId, FailureProcessingResult, FailureSeverity, FamilyInstanceReferenceType,
+                               DWGImportOptions, ElementId, EndCapCondition, FailureProcessingResult, FailureSeverity, FamilyInstanceReferenceType,
                                FamilySymbol, FilteredElementCollector, Floor, FloorType, HostObjectUtils, IFailuresPreprocessor, ImportPlacement,
                                Level, Line, LinkElementId, Material, MaterialFunctionAssignment, ProjectPosition, Reference, ReferenceArray,
                                SaveAsOptions, ScheduleSheetInstance, ScheduleSortGroupField, ShellLayerType, SketchPlane, StairsEditScope,
@@ -398,28 +398,61 @@ WALL_TYPES = {}
 FLOOR_TYPES = {}
 
 
-def make_types():
+def single_layer(t, mat, end_cap=None):
+    cs = CompoundStructure.CreateSingleLayerCompoundStructure(MaterialFunctionAssignment.Structure, ft(t), mat)
+    if end_cap is not None:
+        cs.EndCap = end_cap
+    return cs
+
+
+def make_wall_types():
     mat = concrete_material()
     base = next((w for w in FilteredElementCollector(doc).OfClass(WallType) if w.Kind == WallKind.Basic), None)
+    WALL_TYPES[None] = base
     names = set(w.Name for w in FilteredElementCollector(doc).OfClass(WallType))
     for t in sorted(set(round(w["thickness"], 2) for w in D["walls"])):
         ext = abs(t - D["wall_types"]["exterior"]) < 0.01
-        nm = unique_name(names, "Villa84 - %s %d" % ("חוץ" if ext else "פנים", round(t * 100)))
-        wt = base.Duplicate(nm)
-        wt.SetCompoundStructure(CompoundStructure.CreateSingleLayerCompoundStructure(MaterialFunctionAssignment.Structure, ft(t), mat))
         try:
-            wt.Function = WallFunction.Exterior if ext else WallFunction.Interior
+            wt = base.Duplicate(unique_name(names, "Villa84 - %s %d" % ("חוץ" if ext else "פנים", round(t * 100))))
+            WALL_TYPES[t] = wt
+            count("wall types")
+            wt.SetCompoundStructure(single_layer(t, mat))
+            try:
+                wt.Function = WallFunction.Exterior if ext else WallFunction.Interior
+            except Exception:
+                pass
         except Exception:
-            pass
-        WALL_TYPES[t] = wt
-        count("wall types")
+            fail("wall type %d cm (set its thickness by hand)" % round(t * 100))
+
+
+def make_floor_types():
+    # floors and roofs take a structure without end caps; Revit refuses the default one
+    mat = concrete_material()
     fbase = next(iter(FilteredElementCollector(doc).OfClass(FloorType)), None)
+    FLOOR_TYPES[None] = fbase
     fnames = set(f.Name for f in FilteredElementCollector(doc).OfClass(FloorType))
     for t in sorted(set(round(f["thickness"], 2) for f in D["floors"])):
-        ft_ = fbase.Duplicate(unique_name(fnames, "Villa84 - תקרה %d" % round(t * 100)))
-        ft_.SetCompoundStructure(CompoundStructure.CreateSingleLayerCompoundStructure(MaterialFunctionAssignment.Structure, ft(t), mat))
-        FLOOR_TYPES[t] = ft_
-        count("floor types")
+        try:
+            ft_ = fbase.Duplicate(unique_name(fnames, "Villa84 - תקרה %d" % round(t * 100)))
+            FLOOR_TYPES[t] = ft_
+            count("floor types")
+            ft_.SetCompoundStructure(single_layer(t, mat, EndCapCondition.NoEndCap))
+        except Exception:
+            fail("floor type %d cm (set its thickness by hand)" % round(t * 100))
+
+
+def type_for(table, t, what):
+    """The Villa84 type of this thickness, or the template's own type when it could not be made."""
+    ty = table.get(round(t, 2))
+    if ty is None:
+        ty = table.get(None)
+        if ty is not None and (what, round(t, 2)) not in _TYPE_NOTED:
+            _TYPE_NOTED.add((what, round(t, 2)))
+            note("%s %d cm: the template's type '%s' is used, set the thickness by hand" % (what, round(t * 100), ty.Name))
+    return ty
+
+
+_TYPE_NOTED = set()
 
 
 # ------------------------------------------------------------------ 4. walls
@@ -430,7 +463,7 @@ def make_walls():
             z = LEVEL_Z[w["level"]]
             (x0, y0), (x1, y1) = w["line"]
             ln = Line.CreateBound(P(x0, y0, z), P(x1, y1, z))
-            wall = Wall.Create(doc, ln, WALL_TYPES[round(w["thickness"], 2)].Id, lv.Id, ft(w["height"]), 0.0, False, False)
+            wall = Wall.Create(doc, ln, type_for(WALL_TYPES, w["thickness"], "wall").Id, lv.Id, ft(w["height"]), 0.0, False, False)
             param(wall, BuiltInParameter.ALL_MODEL_MARK, w["id"])
             WALL[w["id"]] = (wall, w)
             count("walls")
@@ -563,7 +596,7 @@ def make_floors():
             loops = List[CurveLoop]()
             for pts in f["loops"]:
                 loops.Add(curve_loop(pts, z))
-            fl = Floor.Create(doc, loops, FLOOR_TYPES[round(f["thickness"], 2)].Id, LEVEL[f["level"]].Id)
+            fl = Floor.Create(doc, loops, type_for(FLOOR_TYPES, f["thickness"], "floor").Id, LEVEL[f["level"]].Id)
             param(fl, BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS, f["name"])
             count("roofs" if f["kind"] == "roof" else "floors")
         except Exception:
@@ -571,6 +604,20 @@ def make_floors():
 
 
 # ------------------------------------------------------------------ 7. stairs
+def stair_limits(st, s):
+    """Open the limits of the stairs type to our riser, tread and width; a template may allow less."""
+    try:
+        ty = doc.GetElement(st.GetTypeId())
+        if ty.MaxRiserHeight < ft(s["riser"]) + 0.001:
+            ty.MaxRiserHeight = ft(s["riser"]) + 0.001
+        if ty.MinTreadDepth > ft(s["tread"]) - 0.001:
+            ty.MinTreadDepth = ft(s["tread"]) - 0.001
+        if ty.MinRunWidth > ft(s["width"]) - 0.001:
+            ty.MinRunWidth = ft(s["width"]) - 0.001
+    except Exception:
+        note("stairs type limits were not changed; Revit may warn about the riser height")
+
+
 def make_stairs():
     for s in D["stairs"]:
         base, top = LEVEL[s["base"]], LEVEL[s["top"]]
@@ -581,6 +628,7 @@ def make_stairs():
             t = Transaction(doc, "Villa84: stair runs")
             t.Start()
             st = doc.GetElement(sid)
+            stair_limits(st, s)
             param(st, BuiltInParameter.STAIRS_DESIRED_NUMBER_OF_RISERS, s["risers"])
             param(st, BuiltInParameter.STAIRS_ACTUAL_TREAD_DEPTH, ft(s["tread"]))
             (a, b) = s["run1"]
@@ -920,7 +968,8 @@ def make_sheets(schedule):
 # ------------------------------------------------------------------ run
 transaction("levels and plan views", make_levels)
 transaction("survey coordinates", set_location)
-transaction("wall and floor types", make_types)
+transaction("wall types", make_wall_types)
+transaction("floor types", make_floor_types)
 transaction("walls", make_walls)
 transaction("doors and windows", make_openings)
 transaction("floors and roofs", make_floors)

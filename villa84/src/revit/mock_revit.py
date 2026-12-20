@@ -122,6 +122,9 @@ class Param:
         return True
 
 
+STAIR_TYPE = []
+
+
 class Element:
     def __init__(self, cls, **kw):
         self.Id = EId()
@@ -143,7 +146,16 @@ class Element:
         return e
 
     def SetCompoundStructure(self, cs):
+        if self._cls == "FloorType" and cs.EndCap != "EndCapCondition.NoEndCap":
+            raise ValueError("Input compound structure has wrong EndCap condition for this element type.")
         call(self._cls + ".SetCompoundStructure")
+
+    def GetTypeId(self):
+        if self._cls == "Stairs":
+            if not STAIR_TYPE:
+                STAIR_TYPE.append(Element("StairsType", MaxRiserHeight=0.17 / 0.3048, MinTreadDepth=0.25 / 0.3048, MinRunWidth=1.0 / 0.3048))
+            return STAIR_TYPE[0].Id
+        return EId()
 
     def GetPlaneReference(self):
         return "ref:" + self.Name
@@ -348,7 +360,9 @@ def install(with_families):
     db.ReferenceArray, db.Transform, db.FilteredElementCollector = ReferenceArray, Transform, Collector
     db.IFailuresPreprocessor = type("IFailuresPreprocessor", (), {})
     db.BoundingBoxXYZ = lambda: types.SimpleNamespace()
-    db.CompoundStructure = types.SimpleNamespace(CreateSingleLayerCompoundStructure=lambda *a: "cs")
+    db.CompoundStructure = types.SimpleNamespace(
+        CreateSingleLayerCompoundStructure=lambda *a: types.SimpleNamespace(EndCap="EndCapCondition.Exterior"))
+    db.EndCapCondition = EnumNS("EndCapCondition")
     db.ProjectPosition = lambda *a: a
     db.DWGImportOptions = lambda: types.SimpleNamespace()
     db.ImportUnit = types.SimpleNamespace(Meter="Meter", Default="Default")
