@@ -261,7 +261,7 @@
         <section class="set" id="sec-backup"><h2>גיבוי ושחזור</h2>
           <p class="muted">הנתונים שמורים רק במכשיר הזה. גיבוי מאפשר להעביר אותם לטלפון אחר, או לשמור עותק ליתר ביטחון.</p>
           <div class="row">
-            <button type="button" class="btn btn-ghost" data-act="backup-download">${icon('download')}<span>להוריד קובץ גיבוי</span></button>
+            ${window.claude ? '' : html`<button type="button" class="btn btn-ghost" data-act="backup-download">${icon('download')}<span>להוריד קובץ גיבוי</span></button>`}
             <button type="button" class="btn btn-ghost" data-act="backup-copy">${icon('copy')}<span>להעתיק את הגיבוי</span></button>
           </div>
           <details class="more"><summary>שחזור מגיבוי</summary>
