@@ -10,7 +10,11 @@ function test(name, fn) {
   catch (e) { console.error('FAIL  ' + name + '\n      ' + e.message); process.exitCode = 1; }
 }
 const SUN = '2026-12-20'; // יום ראשון
-function profile() { return L.newProfile('eli', 'אלי', 'm', 'teal', SUN); }
+/* פרופיל בסיס בלי ימי עבודה קבועים. ימי העבודה נבדקים בנפרד למטה. */
+function profile() { const p = L.newProfile('eli', 'אלי', 'm', 'teal', SUN); p.work.days = []; return p; }
+function eli() { return L.newProfile('eli', 'אלי', 'm', 'teal', SUN); }
+function sigalit() { return L.newProfile('sigalit', 'סיגלית', 'f', 'berry', SUN); }
+function slotMap(p, date) { const o = {}; L.daySlots(p, date).forEach(x => { o[x.id] = x; }); return o; }
 function logWorkout(p, date, key, exId, w, reps, feel) {
   p.workouts.push({ date: date, key: key || 'A', items: [{ ex: exId || 'db_bench', feel: feel || 'right',
     sets: reps.map(r => ({ w: w, r: r, done: true })) }] });
@@ -261,6 +265,160 @@ test('dumbbell suggestions never go above 20 kg', () => {
 test('counting in Hebrew', () => {
   assert.strictEqual(L.cnt(1, 'הליכה אחת', 'הליכות'), 'הליכה אחת');
   assert.strictEqual(L.cnt(3, 'הליכה אחת', 'הליכות'), '3 הליכות');
+});
+
+/* ---------- ימי עבודה ---------- */
+const MON = '2026-12-21', TUE = '2026-12-22', FRI = '2026-12-25', SAT = '2026-12-26';
+
+test('work: regular days by default, and a day can be overridden either way', () => {
+  const p = eli();
+  assert.strictEqual(L.workDay(p, SUN).on, true);
+  assert.strictEqual(L.workDay(p, SUN).set, false);
+  assert.strictEqual(L.workDay(p, FRI).on, false);
+  p.days[SUN] = { work: { on: false } };
+  p.days[FRI] = { work: { on: true, start: '07:00', end: '13:00' } };
+  assert.strictEqual(L.workDay(p, SUN).on, false);
+  assert.strictEqual(L.workDay(p, SUN).set, true);
+  assert.deepStrictEqual([L.workDay(p, FRI).on, L.workDay(p, FRI).start, L.workDay(p, FRI).end], [true, '07:00', '13:00']);
+  const s = sigalit();
+  assert.strictEqual(L.workDay(s, SUN).on, false, 'no regular work days until she marks one');
+});
+
+test('work: early shift 06:00-18:00 eats at work, dinner at home', () => {
+  const p = eli(), m = slotMap(p, SUN);
+  assert.deepStrictEqual([m.breakfast.time, m.breakfast.place], ['07:30', 'work']);
+  assert.deepStrictEqual([m.lunch.time, m.lunch.place], ['13:30', 'work']);
+  assert.strictEqual(m.snack2.place, 'work');
+  assert.deepStrictEqual([m.dinner.time, m.dinner.place], ['19:30', 'home']);
+  assert.strictEqual(L.wakeTime(p, SUN), '05:00');
+  p.days[SUN] = { work: { on: true, start: '06:00', end: '19:00' } };
+  assert.deepStrictEqual([slotMap(p, SUN).dinner.time, slotMap(p, SUN).dinner.place], ['19:45', 'home'], 'dinner waits until he is home');
+});
+
+test('work: long shift 07:30-21:00 has breakfast at home first and dinner at work', () => {
+  const p = sigalit();
+  p.days[SUN] = { work: { on: true } };
+  const m = slotMap(p, SUN);
+  assert.deepStrictEqual([m.breakfast.time, m.breakfast.place], ['07:00', 'home']);
+  assert.deepStrictEqual([m.dinner.time, m.dinner.place], ['19:30', 'work']);
+  assert.strictEqual(L.packList(p, SUN).length, 4);
+  const times = L.daySlots(p, SUN).map(x => L.toMin(x.time));
+  assert.deepStrictEqual(times, times.slice().sort((a, b) => a - b));
+});
+
+test('work: a day off keeps the regular meal times', () => {
+  const p = eli();
+  assert.deepStrictEqual(L.daySlots(p, FRI).map(x => x.time), L.slotsOn(p.plan).map(x => x.time));
+  assert.ok(L.daySlots(p, FRI).every(x => x.place === null));
+  assert.strictEqual(L.wakeTime(p, FRI), p.plan.wake);
+});
+
+test('work: every meal eaten at work can be carried in a box', () => {
+  [eli(), sigalit()].forEach(p => {
+    for (let i = 0; i < 7; i++) {
+      const d = L.addDays(SUN, i);
+      p.days[d] = { work: { on: true } };
+      L.packList(p, d).forEach(x => {
+        assert.ok(x.meal && x.meal.tags.indexOf('pack') !== -1 && x.meal.tags.indexOf('out') === -1, d + ' ' + x.slot.id + ' ' + (x.meal && x.meal.id));
+      });
+    }
+  });
+  Object.keys(D.MEALS).forEach(slot => assert.ok(D.MEALS[slot].filter(m => m.tags.indexOf('pack') !== -1).length >= 2, slot));
+});
+
+test('work: at home the menu meal stays, and a chosen work meal is respected', () => {
+  const p = eli();
+  assert.strictEqual(L.dayMeal(p, FRI, 'lunch').id, L.plannedMeal(p.plan, FRI, 'lunch').id);
+  assert.strictEqual(L.dayMeal(p, SUN, 'dinner').id, L.plannedMeal(p.plan, SUN, 'dinner').id, 'dinner is at home');
+  assert.strictEqual(L.plannedMeal(p.plan, TUE, 'lunch').id, 'l2');
+  assert.notStrictEqual(L.dayMeal(p, TUE, 'lunch').id, 'l2', 'baked fish is not a work lunch');
+  p.plan.workMenu[2] = { lunch: 'l11' };
+  assert.strictEqual(L.dayMeal(p, TUE, 'lunch').id, 'l11');
+});
+
+test('work: strength moves from a long work day to the next day off', () => {
+  const p = eli();
+  assert.deepStrictEqual(p.plan.strengthDays, [0]);
+  assert.strictEqual(L.dayPlan(p, SUN).strength, false);
+  assert.strictEqual(L.dayPlan(p, SUN).movedTo, 5);
+  assert.strictEqual(L.dayPlan(p, FRI).strength, true);
+  assert.strictEqual(L.dayPlan(p, FRI).from, 0);
+  assert.ok(L.dayTasks(p, FRI).some(t => t.kind === 'workout'));
+  assert.ok(!L.dayTasks(p, SUN).some(t => t.kind === 'workout'));
+  /* מסמן את יום שלישי כיום חופשי: האימון עובר אליו, וההליכה של שלישי עוברת ליום ראשון */
+  p.days[TUE] = { work: { on: false } };
+  assert.strictEqual(L.dayPlan(p, TUE).strength, true);
+  assert.strictEqual(L.dayPlan(p, FRI).strength, false);
+  assert.strictEqual(L.dayPlan(p, SUN).cardio, true);
+  assert.strictEqual(L.weekStats(p, SUN, SUN).strengthPlan, 1);
+  assert.strictEqual(L.weekStats(p, SUN, SUN).walksPlan, 2);
+});
+
+test('work: a shift that ends by 17:30 keeps the workout, after work', () => {
+  const p = eli();
+  p.days[SUN] = { work: { on: true, start: '06:00', end: '17:00' } };
+  assert.strictEqual(L.dayPlan(p, SUN).strength, true);
+  assert.strictEqual(L.dayPlan(p, SUN).trainTime, '18:00');
+  p.plan.trainTime = '07:00';
+  assert.strictEqual(L.dayPlan(p, SUN).trainTime, '17:45');
+});
+
+test('work: with no free day at all the workout stays put and is flagged', () => {
+  const p = eli();
+  for (let i = 0; i < 7; i++) p.days[L.addDays(SUN, i)] = { work: { on: true } };
+  const dp = L.dayPlan(p, SUN);
+  assert.strictEqual(dp.strength, true);
+  assert.strictEqual(dp.tight, true);
+});
+
+test('work: a workout done on another day covers the planned one', () => {
+  const p = eli();
+  logWorkout(p, MON, 'A', 'db_bench', 6, [12, 12]);
+  assert.strictEqual(L.dayPlan(p, FRI).strength, false);
+  assert.strictEqual(L.dayPlan(p, SAT).makeup, false);
+  assert.strictEqual(L.weekStats(p, SUN, SAT).strengthDone, 1);
+});
+
+test('work: bedtime follows tomorrow, and a late shift cannot be slept around', () => {
+  const p = eli();
+  const t = L.tonight(p, SUN);                       /* מחר (שני) עובדים מ-06:00 */
+  assert.deepStrictEqual([t.wake, t.bed, t.workTomorrow], ['05:00', '21:30', true]);
+  assert.strictEqual(L.tonight(p, FRI).wake, '06:30'); /* מחר שבת */
+  const s = sigalit();
+  s.plan.sleepHours = 9;
+  s.days[SUN] = { work: { on: true } };
+  s.days[MON] = { work: { on: true } };
+  const late = L.tonight(s, SUN);                    /* מסיימת ב-21:00, קמה ב-06:30 */
+  assert.deepStrictEqual([late.bed, late.late, late.hours], ['22:30', true, 8]);
+});
+
+test('work: the walk shrinks to 10 minutes after lunch on a very long day', () => {
+  const s = sigalit();
+  s.plan.cardioDays = [1];
+  s.days[MON] = { work: { on: true } };
+  const dp = L.dayPlan(s, MON);
+  assert.deepStrictEqual([dp.cardio, dp.cardioMin, dp.walkShort, dp.walkTime], [true, 10, true, '14:00']);
+  delete s.days[MON];
+  assert.deepStrictEqual([L.dayPlan(s, MON).cardioMin, L.dayPlan(s, MON).walkShort], [20, false]);
+});
+
+test('adapt: trouble with food at work -> only quick boxed meals on work days', () => {
+  const p = eli();
+  const r = L.adapt(p, { workoutFeel: 'none', pain: [], worked: [], didnt: ['workFood'] }, L.weekStats(p, SUN, SAT), SAT);
+  assert.strictEqual(r.plan.workSimple, true);
+  assert.ok(r.changes.some(c => /ימי העבודה/.test(c.title)));
+  p.plan = r.plan;
+  for (let i = 0; i < 5; i++) L.packList(p, L.addDays(SUN, i)).forEach(x => assert.ok(x.meal.tags.indexOf('quick') !== -1, x.meal.id));
+});
+
+test('old saved data gets work settings when it loads', () => {
+  require('../js/store.js');
+  const S = globalThis.TZ.store, old = L.newState(SUN);
+  delete old.profiles.eli.work; delete old.profiles.sigalit.work; delete old.profiles.eli.plan.workMenu;
+  const st = S.migrate(JSON.parse(JSON.stringify(old)));
+  assert.deepStrictEqual(st.profiles.eli.work, L.newWork('eli'));
+  assert.deepStrictEqual(st.profiles.sigalit.work.start, '07:30');
+  assert.deepStrictEqual(st.profiles.eli.plan.workMenu, {});
 });
 
 console.log('\n' + passed + ' passed');

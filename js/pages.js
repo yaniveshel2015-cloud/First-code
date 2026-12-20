@@ -71,6 +71,9 @@
           <ul class="changes">${pg.result.changes.map(function (c) { return html`<li><b>${c.title}</b><span>${c.why}</span></li>`; })}</ul>
           ${pg.result.plan.focus ? html`<p class="focus-text">${icon('target')}<span>המיקוד של השבוע: ${D.FOCUS[pg.result.plan.focus]}</span></p>` : ''}
           <p class="muted">כל שינוי אפשר לערוך בהגדרות, או לבטל מעמוד הסיכום השבועי.</p>
+          <h3 class="sub">ומה עם העבודה בשבוע הבא?</h3>
+          <p class="muted">מסמנים באילו ימים עובדים ובאילו שעות, והתוכנית של כל יום מסתדרת סביב זה.</p>
+          <button type="button" class="btn btn-ghost" data-act="weekplan-open"${L.dow(today) >= 5 ? U.raw(' data-next') : ''}>${icon('work')}<span>לסמן ימי עבודה</span></button>
         </div>
         <footer class="pg-foot"><button type="button" class="btn btn-main btn-xl" data-act="checkin-close">מעולה, ממשיכים</button></footer>
       </div>`;
@@ -205,6 +208,18 @@
           <label class="field"><span>תאריך תחילת התוכנית</span><input type="date" value="${plan.startDate}" max="${L.today()}" data-change="set" data-k="startDate"></label>
         </section>
 
+        <section class="set" id="sec-work"><h2>עבודה</h2>
+          <div class="field"><span>ימי עבודה קבועים</span>${setDays('workDays', p.work.days)}
+            <small>ביום עבודה שעות הארוחות זזות סביב המשמרת, המנות מתאימות לקופסה, ואימון כוח עובר ליום פנוי. כל יום אפשר לשנות בנפרד מהמסך ״היום״.</small></div>
+          <div class="grid2">
+            <label class="field"><span>מתחילים</span><input type="time" value="${p.work.start}" data-change="set" data-k="workStart"></label>
+            <label class="field"><span>מסיימים</span><input type="time" value="${p.work.end}" data-change="set" data-k="workEnd"></label>
+          </div>
+          <div class="field"><span>מהקימה ועד תחילת העבודה</span>${setStep('workPrep', p.work.prep, { step: 15, min: 15, max: 180, unit: 'דקות', label: 'דקות מהקימה עד תחילת העבודה' })}
+            <small>לפי זה נקבעת שעת הקימה בימי עבודה, וממנה שעת השינה בלילה שלפני.</small></div>
+          <button type="button" class="btn btn-ghost" data-act="weekplan-open">${icon('work')}<span>לסמן את ימי העבודה של השבוע</span></button>
+        </section>
+
         <section class="set" id="sec-train"><h2>אימוני כוח</h2>
           <div class="field"><span>ימי אימון</span>${setDays('strengthDays', plan.strengthDays)}
             <small>${plan.strengthDays.length === 1 ? 'אימון אחד בשבוע.' : plan.strengthDays.length + ' אימונים בשבוע.'} עדיף יום מנוחה בין אימון לאימון.</small></div>
@@ -251,6 +266,7 @@
             <div class="field"><span>שעות שינה</span>${setStep('sleepHours', plan.sleepHours, { step: 0.5, min: 5, max: 10, unit: 'שעות', label: 'שעות שינה' })}</div>
           </div>
           <p class="lead">למיטה עד <b class="clock" id="set-bed">${L.bedtime(plan)}</b>. ההמלצה למבוגרים: 7 עד 8 שעות בלילה.</p>
+          <p class="muted">בלילה שלפני יום עבודה השעה מוקדמת יותר, לפי שעת תחילת העבודה. היא מופיעה במסך ״היום״.</p>
         </section>
 
         <section class="set" id="sec-device"><h2>המכשיר הזה</h2>
@@ -310,6 +326,12 @@
       plan.slots[+d.i].on = !!v;
       if (!plan.slots.some(function (s) { return s.on; })) { plan.slots[+d.i].on = true; re = true; U.toast('צריך לפחות ארוחה אחת ביום'); }
     }
+    else if (k === 'workStart' || k === 'workEnd') {
+      var ws = k === 'workStart' ? v : p.work.start, we = k === 'workEnd' ? v : p.work.end;
+      if (!v || L.toMin(we) <= L.toMin(ws)) { U.toast('שעת הסיום צריכה להיות אחרי שעת ההתחלה'); re = true; }
+      else { p.work.start = ws; p.work.end = we; }
+    }
+    else if (k === 'workPrep') p.work.prep = Math.round(clampNum(15, 180, p.work.prep));
     else if (k === 'slot-name') plan.slots[+d.i].name = String(v).trim().slice(0, 24) || plan.slots[+d.i].name;
     else if (k === 'slot-time') { if (v) plan.slots[+d.i].time = v; }
     var bed = document.getElementById('set-bed');
@@ -338,7 +360,14 @@
   };
 
   U.actions['set-day'] = function (d) {
-    var plan = S.profile().plan, k = d.k, day = +d.v, list = plan[k], i = list.indexOf(day);
+    var plan = S.profile().plan, k = d.k, day = +d.v, list = plan[k], i;
+    if (k === 'workDays') {
+      list = S.profile().work.days; i = list.indexOf(day);
+      if (i !== -1) list.splice(i, 1); else { list.push(day); list.sort(); }
+      afterSet(true);
+      return;
+    }
+    i = list.indexOf(day);
     if (i !== -1) {
       if (k === 'strengthDays' && list.length === 1) { U.toast('צריך לפחות אימון כוח אחד בשבוע'); return; }
       list.splice(i, 1);

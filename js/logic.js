@@ -43,9 +43,17 @@
       cardioDays: [2, 4], cardioMin: 20,
       slots: clone(D.SLOTS), menu: clone(D.MENU), menuMode: 'varied', myMeals: {},
       portion: 'normal', quick: false, tips: [],
+      workMenu: {}, workSimple: false,
       water: 8, wake: '06:30', sleepHours: 7.5,
       focus: null
     };
+  };
+
+  /* שעות העבודה הרגילות של כל אחד. כל יום אפשר לשנות בנפרד, ואת הקבוע משנים בהגדרות. */
+  L.newWork = function (id) {
+    return id === 'sigalit'
+      ? { days: [], start: '07:30', end: '21:00', prep: 60 }
+      : { days: [0, 1, 2, 3, 4], start: '06:00', end: '18:00', prep: 60 };
   };
 
   L.newProfile = function (id, name, gender, color, today) {
@@ -53,6 +61,7 @@
       id: id, name: name, gender: gender, color: color,
       setupDone: false,
       info: { age: null, height: null },
+      work: L.newWork(id),
       plan: L.newPlan(today),
       days: {}, workouts: [], metrics: [], labs: [], checkins: [],
       badges: {}, changes: [], session: null
@@ -206,19 +215,129 @@
     return null;
   };
 
+  /* ---------- ימי עבודה ---------- */
+  var TRAIN_AFTER_WORK_MAX = 17 * 60 + 30;  /* מסיימים עד 17:30: אפשר להתאמן אחרי העבודה */
+  var WALK_AFTER_WORK_MAX = 18 * 60 + 30;   /* מסיימים עד 18:30: הליכה מלאה אחרי העבודה */
+  var LATE_MEAL = 20 * 60 + 30;             /* ארוחה שיוצאת אחרי 20:30 עדיף לאכול לפני שיוצאים הביתה */
+  function round5(m) { return Math.round(m / 5) * 5; }
+
+  /* האם עובדים ביום הזה, ובאילו שעות. מה שסומן ליום גובר על ימי העבודה הקבועים. */
+  L.workDay = function (profile, date) {
+    var w = profile.work || { days: [], start: '08:00', end: '17:00', prep: 60 };
+    var d = (profile.days[date] || {}).work, on, start = w.start, end = w.end, set = false;
+    if (d) { set = true; on = !!d.on; if (d.start) start = d.start; if (d.end) end = d.end; }
+    else on = has(w.days, L.dow(date));
+    var s = L.toMin(start), e = L.toMin(end);
+    if (e <= s) e = Math.min(1439, s + 60);
+    return { on: on, set: set, start: start, end: end, s: s, e: e, hours: (e - s) / 60, canTrain: !on || e <= TRAIN_AFTER_WORK_MAX };
+  };
+
+  L.wakeTime = function (profile, date) {
+    var p = profile.plan, wd = L.workDay(profile, date);
+    if (!wd.on) return p.wake;
+    var prep = (profile.work && profile.work.prep) || 60;
+    return L.fromMin(Math.min(L.toMin(p.wake), Math.max(0, wd.s - prep)));
+  };
+
+  /* הלילה: מתי נכנסים למיטה כדי לקום מחר בזמן. אחרי משמרת שנגמרת מאוחר אי אפשר להקדים. */
+  L.tonight = function (profile, date) {
+    var p = profile.plan, tomorrow = L.addDays(date, 1), wake = L.wakeTime(profile, tomorrow);
+    var bed = 1440 + L.toMin(wake) - Math.round(p.sleepHours * 60), wd = L.workDay(profile, date), late = false;
+    if (wd.on && bed < wd.e + 90) { bed = wd.e + 90; late = true; }
+    var wt = L.workDay(profile, tomorrow);
+    return { wake: wake, bed: L.fromMin(bed), winddown: L.fromMin(bed - 30), late: late,
+      hours: Math.round((1440 + L.toMin(wake) - bed) / 30) / 2, workTomorrow: wt.on, startTomorrow: wt.start };
+  };
+
+  /* הארוחות של יום מסוים. ביום עבודה השעות זזות סביב המשמרת, וכל ארוחה מסומנת: בבית או בעבודה. */
+  L.daySlots = function (profile, date) {
+    var base = L.slotsOn(profile.plan), wd = L.workDay(profile, date);
+    if (!wd.on) return base.map(function (s) { return { id: s.id, name: s.name, time: s.time, on: true, place: null }; });
+    var wake = L.toMin(L.wakeTime(profile, date));
+    var out = base.map(function (s) {
+      var t = L.toMin(s.time), place = 'home';
+      if (t < wd.s - 20) {
+        t = Math.max(t, Math.min(wake + 15, wd.s - 30));
+      } else if (t < wd.s + 45) {
+        /* נופל על היציאה לעבודה. מי שמתחיל מוקדם מאוד אוכל בעבודה, השאר אוכלים בבית לפני שיוצאים */
+        if (wd.s >= 7 * 60) t = Math.max(wake + 15, wd.s - 30);
+        else { t = wd.s + 60; place = 'work'; }
+      } else if (t <= wd.e - 30) {
+        place = 'work';
+      } else if (wd.e + 45 > LATE_MEAL && wd.e + 45 > t) {
+        t = Math.min(t, wd.e - 45); place = 'work';
+      } else {
+        t = Math.max(t, wd.e + 45);
+      }
+      return { id: s.id, name: s.name, time: L.fromMin(round5(t)), on: true, place: place };
+    });
+    out.sort(function (a, b) { return L.toMin(a.time) - L.toMin(b.time); });
+    return out;
+  };
+
+  /* מתי מתאמנים ביום הזה: בשעה הרגילה, ואם היא נופלת על העבודה, אחרי העבודה */
+  L.trainTime = function (profile, date) {
+    var p = profile.plan, wd = L.workDay(profile, date), t = L.toMin(p.trainTime);
+    if (!wd.on || t + 60 <= wd.s) return p.trainTime;
+    return L.fromMin(round5(Math.max(t, wd.e + 45)));
+  };
+
+  /* ההליכה של היום. אחרי יום עבודה ארוך היא מתקצרת ל-10 דקות אחרי ארוחת הצהריים. */
+  L.walkPlan = function (profile, date) {
+    var p = profile.plan, wd = L.workDay(profile, date);
+    if (!wd.on || wd.e <= WALK_AFTER_WORK_MAX) return { time: L.trainTime(profile, date), min: p.cardioMin, short: false };
+    var atWork = L.daySlots(profile, date).filter(function (s) { return s.place === 'work'; });
+    var lunch = atWork.filter(function (s) { return s.id === 'lunch'; })[0] || atWork[Math.floor(atWork.length / 2)];
+    var t = lunch ? L.toMin(lunch.time) + 30 : Math.round((wd.s + wd.e) / 2);
+    return { time: L.fromMin(round5(t)), min: Math.min(p.cardioMin, 10), short: true };
+  };
+
+  /* לוח השבוע. אימון כוח שנופל על יום עבודה ארוך עובר ליום פנוי, עדיף יום חופשי ובהמשך השבוע. */
+  L.weekSchedule = function (profile, ws) {
+    var p = profile.plan, days = [], taken = {}, pending = [], i;
+    for (i = 0; i < 7; i++) days.push({ work: L.workDay(profile, L.addDays(ws, i)), strength: false, cardio: false, from: null, movedTo: null, tight: false });
+    p.strengthDays.forEach(function (c) {
+      if (days[c].work.canTrain) { days[c].strength = true; taken[c] = 1; } else pending.push(c);
+    });
+    pending.forEach(function (c) {
+      var best = -1, bestScore = Infinity;
+      for (var d = 0; d < 7; d++) {
+        if (taken[d] || has(p.strengthDays, d) || !days[d].work.canTrain) continue;
+        var score = (days[d].work.on ? 1000 : 0) + ((taken[d - 1] || taken[d + 1]) ? 100 : 0) + (d > c ? d - c : c - d + 7);
+        if (score < bestScore) { bestScore = score; best = d; }
+      }
+      if (best === -1) { days[c].strength = true; days[c].tight = true; taken[c] = 1; }
+      else { days[best].strength = true; days[best].from = c; days[c].movedTo = best; taken[best] = 1; }
+    });
+    p.cardioDays.forEach(function (d) {
+      if (!days[d].strength) { days[d].cardio = true; return; }
+      /* אימון כוח שעבר ליום של הליכה: ההליכה עוברת ליום שהתפנה */
+      var from = days[d].from;
+      if (from != null && !days[from].strength) days[from].cardio = true;
+    });
+    return days;
+  };
+
   L.dayPlan = function (profile, date) {
-    var p = profile.plan, d = L.dow(date);
-    var strength = has(p.strengthDays, d);
-    var cardio = !strength && has(p.cardioDays, d);
-    /* אימון כוח שפוספס מוקדם יותר השבוע אפשר להשלים היום */
-    var makeup = false;
-    if (!strength) {
-      var ws = L.weekStart(date), planned = 0, done = 0;
-      for (var i = 0; i < d; i++) if (has(p.strengthDays, i) && L.addDays(ws, i) >= p.startDate) planned++;
-      profile.workouts.forEach(function (w) { if (w.date >= ws && w.date < date) done++; });
-      makeup = planned > done;
+    var p = profile.plan, d = L.dow(date), ws = L.weekStart(date), we = L.addDays(ws, 6);
+    var sch = L.weekSchedule(profile, ws), me = sch[d], done = {}, extra = 0, open = [], i;
+    profile.workouts.forEach(function (w) { if (w.date >= ws && w.date <= we) done[L.dow(w.date)] = 1; });
+    /* אימון שנעשה ביום שלא תוכנן מכסה אימון מתוכנן שעוד לא בוצע, מהמוקדם למאוחר */
+    for (i = 0; i < 7; i++) {
+      if (done[i] && !sch[i].strength) extra++;
+      if (sch[i].strength && !done[i] && L.addDays(ws, i) >= p.startDate) open.push(i);
     }
-    return { strength: strength, cardio: cardio, makeup: makeup, cardioMin: p.cardioMin };
+    open = open.slice(extra);
+    var strength = me.strength && (!!done[d] || has(open, d));
+    var cardio = !strength && me.cardio;
+    /* אימון כוח שפוספס מוקדם יותר השבוע אפשר להשלים היום */
+    var makeup = !strength && !done[d] && open.some(function (x) { return x < d; });
+    var walk = L.walkPlan(profile, date);
+    return {
+      strength: strength, cardio: cardio, makeup: makeup, cardioMin: walk.min, walkTime: walk.time, walkShort: walk.short,
+      trainTime: L.trainTime(profile, date), work: me.work,
+      from: strength ? me.from : null, movedTo: me.movedTo, tight: strength && me.tight
+    };
   };
 
   L.slotsOn = function (plan) {
@@ -238,16 +357,49 @@
     return L.mealById(plan, slotId, menu[slotId]) || L.mealOptions(plan, slotId)[0] || null;
   };
 
+  function isPack(m) { return has(m.tags, 'pack') && !has(m.tags, 'out'); }
+
+  /* המנה המתוכננת ליום מסוים. ארוחה שנאכלת בעבודה מקבלת מנה שאפשר לקחת בקופסה. */
+  L.dayMeal = function (profile, date, slotId) {
+    var plan = profile.plan, base = L.plannedMeal(plan, date, slotId);
+    var slot = L.daySlots(profile, date).filter(function (s) { return s.id === slotId; })[0];
+    if (!slot || slot.place !== 'work') return base;
+    var dow = L.dow(date), wm = (plan.workMenu || {})[dow];
+    var chosen = wm && wm[slotId] ? L.mealById(plan, slotId, wm[slotId]) : null;
+    if (chosen) return chosen;
+    var simple = !!plan.workSimple;
+    if (base && (/^c_/.test(base.id) || (isPack(base) && (!simple || has(base.tags, 'quick'))))) return base;
+    var packs = L.mealOptions(plan, slotId).filter(isPack);
+    if (simple) {
+      var quick = packs.filter(function (m) { return has(m.tags, 'quick'); });
+      if (quick.length) packs = quick.slice(0, 2);
+    } else {
+      /* לא אותה מנה כמו אתמול או מחר */
+      var near = [L.plannedMeal(plan, L.addDays(date, -1), slotId), L.plannedMeal(plan, L.addDays(date, 1), slotId)]
+        .map(function (m) { return m && m.id; });
+      var varied = packs.filter(function (m) { return !has(near, m.id); });
+      if (varied.length) packs = varied;
+    }
+    return packs.length ? packs[dow % packs.length] : base;
+  };
+
+  /* מה לוקחים לעבודה ביום הזה */
+  L.packList = function (profile, date) {
+    return L.daySlots(profile, date).filter(function (s) { return s.place === 'work'; }).map(function (s) {
+      return { slot: s, meal: L.dayMeal(profile, date, s.id) };
+    });
+  };
+
   L.dayTasks = function (profile, date) {
     var p = profile.plan, day = L.day(profile, date), dp = L.dayPlan(profile, date), tasks = [];
-    tasks.push({ id: 'sleep', kind: 'sleep', time: p.wake, done: day.sleep != null });
-    L.slotsOn(p).forEach(function (s) {
+    tasks.push({ id: 'sleep', kind: 'sleep', time: L.wakeTime(profile, date), done: day.sleep != null });
+    L.daySlots(profile, date).forEach(function (s) {
       var m = (day.meals || {})[s.id];
       tasks.push({ id: 'meal:' + s.id, kind: 'meal', slot: s, time: s.time, done: !!(m && m.done) });
     });
     var w = L.workoutOn(profile, date);
-    if (dp.strength || w) tasks.push({ id: 'workout', kind: 'workout', time: p.trainTime, done: !!w });
-    else if (dp.cardio || (day.walk && day.walk.min > 0)) tasks.push({ id: 'walk', kind: 'walk', time: p.trainTime, done: !!(day.walk && day.walk.min > 0) });
+    if (dp.strength || w) tasks.push({ id: 'workout', kind: 'workout', time: dp.trainTime, done: !!w });
+    else if (dp.cardio || (day.walk && day.walk.min > 0)) tasks.push({ id: 'walk', kind: 'walk', time: dp.walkTime, done: !!(day.walk && day.walk.min > 0) });
     tasks.sort(function (a, b) { return L.toMin(a.time) - L.toMin(b.time); });
     tasks.push({ id: 'water', kind: 'water', time: null, done: (day.water || 0) >= p.water });
     return tasks;
@@ -298,13 +450,13 @@
       mealsDone: 0, mealsPlan: 0, sleepSum: 0, sleepN: 0, sleepAvg: 0, sleepHits: 0,
       waterSum: 0, waterHits: 0, activeDays: 0, days: 0, weightDelta: null, waistDelta: null
     };
-    var slots = L.slotsOn(p).length;
+    var slots = L.slotsOn(p).length, sch = L.weekSchedule(profile, ws);
     for (var i = 0; i < 7; i++) {
       var d = L.addDays(ws, i);
       if (d < p.startDate) continue;
       var future = today && d > today;
-      if (has(p.strengthDays, i)) s.strengthPlan++;
-      else if (has(p.cardioDays, i)) s.walksPlan++;
+      if (sch[i].strength) s.strengthPlan++;
+      else if (sch[i].cardio) s.walksPlan++;
       if (future) continue;
       s.days++;
       var day = L.day(profile, d);
@@ -552,6 +704,10 @@
       plan.tips.push('eatingOut');
       say('הוספנו כללים לאכילה בחוץ', 'ארבעה כללים קצרים, מופיעים בעמוד התזונה.');
     }
+    if (has(didnt, 'workFood') && !plan.workSimple) {
+      plan.workSimple = true;
+      say('אוכל פשוט יותר לימי העבודה', 'בימי עבודה התפריט יציע רק מנות שמכינים בחמש דקות ואוכלים מקופסה, בלי חימום. אותן שתיים-שלוש מנות, כדי שלא יהיה צריך לחשוב.');
+    }
     if (has(didnt, 'forgotWater')) {
       if (!focusHint) focusHint = 'water';
       say('כוס מים עם כל ארוחה', 'הדרך הפשוטה לזכור: כוס לפני כל ארוחה, וכוס ליד המיטה לבוקר.');
@@ -668,9 +824,16 @@
     var w = L.workoutOn(profile, date), day = L.day(profile, date);
     if (sc.total && sc.done === sc.total) return 'יום מלא. כל המשימות בוצעו.';
     if (w) return 'אימון הכוח של היום מאחוריך. עכשיו חלבון, מים ושינה טובה.';
+    var wd = dp.work;
+    if (dp.strength && wd.on) return 'יום עבודה, ואחריו אימון כוח ב-' + dp.trainTime + '. ' + (p.short ? 'כ-25 דקות' : 'גם אימון קצר נחשב') + '.';
     if (dp.strength) return 'היום אימון כוח. ' + (p.short ? 'כ-25 דקות' : 'כ-40 דקות') + ', וזה מאחוריך.';
-    if (dp.makeup) return 'אימון הכוח של השבוע עוד מחכה. אפשר להשלים אותו היום.';
-    if (dp.cardio && !(day.walk && day.walk.min > 0)) return 'היום הליכה של ' + p.cardioMin + ' דקות, בקצב שאפשר לדבר בו.';
+    if (wd.on && dp.movedTo != null) return 'יום עבודה ארוך. אימון הכוח עבר ל' + dayName(dp.movedTo) + ', והיום מתרכזים באוכל ובמים.';
+    if (dp.makeup && !wd.on) return 'אימון הכוח של השבוע עוד מחכה. אפשר להשלים אותו היום.';
+    if (dp.cardio && !(day.walk && day.walk.min > 0)) {
+      return dp.walkShort ? 'יום עבודה ארוך. 10 דקות הליכה אחרי ארוחת הצהריים עושות את שלהן.'
+        : 'היום הליכה של ' + dp.cardioMin + ' דקות, בקצב שאפשר לדבר בו.';
+    }
+    if (wd.on) return 'יום עבודה. האוכל ארוז, בקבוק מים ליד, ואוכלים בשעות שנקבעו.';
     if (st >= 3) return st + ' ימים ברצף. ממשיכים את השרשרת.';
     if (!dp.cardio) return 'יום מנוחה מאימונים. האוכל, המים והשינה עושים היום את העבודה.';
     return L.quote(profile, date);

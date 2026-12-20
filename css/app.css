@@ -623,3 +623,53 @@ input:focus-visible, textarea:focus-visible { outline: none; border-color: var(-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- ימי עבודה ---------- */
+.strip-work { font-size: 10.5px; font-weight: 600; line-height: 1; min-height: 11px; letter-spacing: 0; opacity: .92; }
+.daytab.is-work { box-shadow: inset 0 -4px 0 var(--accent); }
+.daytab.on.is-work { box-shadow: inset 0 -4px 0 var(--on-accent); }
+
+.hours { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.work-now { display: flex; align-items: center; gap: 12px; }
+.work-now > .ic { flex: none; width: 26px; height: 26px; color: var(--accent); }
+.work-now > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.work-now b { font-size: 18px; font-weight: 700; }
+.work-now small { font-size: 15px; color: var(--ink-3); line-height: 1.35; }
+.work-now .link { flex: none; }
+.work-bar { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 14px; }
+.block > .link { align-self: flex-start; }
+
+.tag-work { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.meal-head .tag { margin-inline-start: auto; }
+
+.packlist { display: flex; flex-direction: column; }
+.packlist li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.packlist li:first-child { border-top: 0; }
+
+.work-hours { display: flex; flex-direction: column; gap: 14px; }
+.work-hours.is-off { display: none; }
+
+.wp { display: flex; flex-direction: column; gap: 8px; }
+.wp-row { border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
+.wp-row.is-work { border-color: var(--accent); background: var(--accent-soft); }
+.wp-day { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 56px; text-align: start; }
+.wp-day .opt-radio .ic { visibility: hidden; }
+.wp-row.is-work .wp-day .opt-radio { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.wp-row.is-work .wp-day .opt-radio .ic { visibility: visible; }
+.wp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wp-name b { font-size: 17.5px; }
+.wp-name small { font-size: 14.5px; color: var(--ink-3); }
+.wp-state { font-size: 15px; font-weight: 600; color: var(--ink-3); }
+.wp-state::after { content: 'חופשי'; }
+.wp-row.is-work .wp-state { color: var(--accent); }
+.wp-row.is-work .wp-state::after { content: 'עבודה'; }
+.wp-times { display: none; align-items: center; gap: 8px; padding: 0 12px 12px; }
+.wp-row.is-work .wp-times { display: flex; }
+.wp-times input { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
+.wp-times span { flex: none; font-size: 15px; color: var(--ink-2); }
+.work-now + .link { margin-top: -6px; }
+/* מסך צר: בלי סמל השעון בשדות השעה, כדי שהשעה עצמה תיכנס */
+@media (max-width: 380px) {
+  .wp-times input::-webkit-calendar-picker-indicator { display: none; }
+  .wp-times input { padding-inline: 6px; text-align: center; }
+}

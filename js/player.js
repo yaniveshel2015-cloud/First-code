@@ -299,8 +299,8 @@
     return sum + Math.max(0, pg.seq[pg.idx].sec - T.left(pg.timer));
   }
   function openTimers(mode) {
-    var plan = S.profile().plan, pg = { mode: mode, idx: 0, done: false, started: false, slow: 3, fast: 1, rounds: 5 };
-    if (mode === 'walk') pg.seq = [{ label: 'הליכה', sec: plan.cardioMin * 60 }];
+    var pg = { mode: mode, idx: 0, done: false, started: false, slow: 3, fast: 1, rounds: 5 };
+    if (mode === 'walk') pg.seq = [{ label: 'הליכה', sec: L.dayPlan(S.profile(), L.today()).cardioMin * 60 }];
     else if (mode === 'interval') pg.seq = buildIntervals(pg);
     else pg.seq = [{ label: 'ספירה לאחור', sec: 60 }];
     pg.timer = T.idle(pg.seq[0].sec);

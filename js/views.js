@@ -16,12 +16,13 @@
   /* פס השבוע: שבעה ימים, מה מתוכנן בכל יום ומה כבר בוצע */
   function weekStrip(p, today, ws) {
     return html`<ol class="strip" aria-label="לוח השבוע">${[0, 1, 2, 3, 4, 5, 6].map(function (i) {
-      var d = L.addDays(ws, i), k = dayKind(p, d);
+      var d = L.addDays(ws, i), k = dayKind(p, d), work = L.workDay(p, d).on;
       var cls = 'strip-day k-' + k.kind + (d === today ? ' is-today' : '') + (k.done ? ' is-done' : '') +
-        (d < today && !k.done && k.kind !== 'rest' ? ' is-missed' : '');
-      return html`<li class="${cls}" aria-label="${D.DAYS[i]}: ${kindName(k.kind)}${k.done ? ', בוצע' : ''}">
+        (d < today && !k.done && k.kind !== 'rest' ? ' is-missed' : '') + (work ? ' is-work' : '');
+      return html`<li class="${cls}" aria-label="${D.DAYS[i]}: ${kindName(k.kind)}${k.done ? ', בוצע' : ''}${work ? ', יום עבודה' : ''}">
         <span class="strip-letter">${D.DAYS_SHORT[i]}</span>
         <span class="strip-mark">${k.done ? icon('check') : k.kind === 'strength' ? icon('dumbbell') : k.kind === 'walk' ? icon('walk') : U.raw('<i class="strip-dot"></i>')}</span>
+        <span class="strip-work">${work ? 'עבודה' : ''}</span>
       </li>`;
     })}</ol>`;
   }
@@ -56,7 +57,7 @@
   }
 
   function mealSub(p, date, slotId) {
-    var m = (L.day(p, date).meals || {})[slotId], planned = L.plannedMeal(p.plan, date, slotId);
+    var m = (L.day(p, date).meals || {})[slotId], planned = L.dayMeal(p, date, slotId);
     if (m && m.done) {
       if (m.text) return m.text;
       var o = L.mealById(p.plan, slotId, m.opt) || planned;
@@ -65,6 +66,74 @@
     return planned ? planned.title : '';
   }
   U.mealSub = mealSub;
+
+  function hours(wd) { return html`<span class="hours">${wd.start}–${wd.end}</span>`; }
+
+  /* משפט קצר: מה יום העבודה (או היום החופשי) משנה בתוכנית */
+  function workNotes(p, date) {
+    var wd = L.workDay(p, date), dp = L.dayPlan(p, date), out = [];
+    if (wd.on) {
+      var n = L.packList(p, date).length;
+      if (n) out.push(L.cnt(n, 'ארוחה אחת בעבודה', 'ארוחות בעבודה'));
+      if (dp.movedTo != null) out.push('אימון הכוח עבר ליום ' + D.DAYS[dp.movedTo]);
+      else if (dp.tight) out.push('אין יום פנוי השבוע, אז אימון קצר אחרי העבודה');
+      else if (dp.strength) out.push('אימון כוח אחרי העבודה, ב-' + dp.trainTime);
+      if (dp.cardio && dp.walkShort) out.push('הליכה קצרה אחרי ארוחת הצהריים');
+    } else if (dp.strength && dp.from != null) {
+      out.push('אימון הכוח עבר להיום מיום ' + D.DAYS[dp.from]);
+    }
+    return out;
+  }
+  U.workNotes = workNotes;
+
+  function workCard(p, today) {
+    var wd = L.workDay(p, today);
+    if (!wd.set && !wd.on) {
+      return html`<section class="block">
+        <div class="block-head"><h2>עובדים היום?</h2></div>
+        <p class="muted">לפי התשובה מתעדכנות שעות הארוחות, מה לוקחים לעבודה, האימון ושעת השינה.</p>
+        <div class="row">
+          <button type="button" class="btn btn-main" data-act="work-open" data-date="${today}" data-on="1">${icon('work')}<span>יום עבודה</span></button>
+          <button type="button" class="btn btn-ghost" data-act="work-off" data-date="${today}">${icon('home')}<span>יום חופשי</span></button>
+        </div>
+        <button type="button" class="link" data-act="weekplan-open">לסמן את כל השבוע מראש</button>
+      </section>`;
+    }
+    var notes = workNotes(p, today);
+    return html`<section class="block">
+      <div class="work-now">${icon(wd.on ? 'work' : 'home')}
+        <div><b>${wd.on ? html`יום עבודה ${hours(wd)}` : 'יום חופשי'}</b>
+          <small>${notes.length ? notes.join(' · ') : wd.on ? 'התוכנית של היום מותאמת לשעות העבודה' : 'התוכנית הרגילה, בשעות הרגילות'}</small></div>
+        <button type="button" class="link" data-act="work-open" data-date="${today}">שינוי</button>
+      </div>
+      <button type="button" class="link" data-act="weekplan-open">ימי העבודה של השבוע</button>
+    </section>`;
+  }
+
+  /* מה מחכה מחר: אם עובדים, מה מכינים כבר הערב */
+  function tomorrowCard(p, today) {
+    var tm = L.addDays(today, 1), tw = L.workDay(p, tm);
+    if (!tw.on) {
+      if (tw.set || !L.workDay(p, today).set) return '';
+      return html`<section class="block">
+        <div class="block-head"><h2>ומחר?</h2></div>
+        <p class="muted">אם מחר עובדים, כדאי לדעת כבר הערב מה להכין.</p>
+        <div class="row">
+          <button type="button" class="btn btn-ghost" data-act="work-open" data-date="${tm}" data-on="1">${icon('work')}<span>מחר עובדים</span></button>
+          <button type="button" class="btn btn-ghost" data-act="work-off" data-date="${tm}">${icon('home')}<span>מחר חופשי</span></button>
+        </div>
+      </section>`;
+    }
+    var pack = L.packList(p, tm);
+    return html`<section class="block">
+      <div class="block-head"><h2>מחר: יום עבודה</h2><span class="count">${hours(tw)}</span></div>
+      ${pack.length ? html`<p class="lead">מכינים את הקופסאות הערב, ובבוקר רק לוקחים:</p>
+        <ul class="packlist">${pack.map(function (x) {
+          return html`<li><span class="task-time">${x.slot.time}</span><span class="task-text"><b>${x.meal ? x.meal.title : x.slot.name}</b><small>${x.slot.name}</small></span></li>`;
+        })}</ul>` : ''}
+      <button type="button" class="link" data-act="work-open" data-date="${tm}">מחר זה אחרת? שינוי</button>
+    </section>`;
+  }
 
   U.views.today = function () {
     var p = S.profile(), plan = p.plan, today = L.today(), now = new Date();
@@ -77,24 +146,26 @@
 
     var rows = tasks.filter(function (t) { return t.kind !== 'water'; }).map(function (t) {
       if (t.kind === 'meal') {
-        return taskRow({ done: t.done, date: today, slot: t.slot.id, time: t.time, title: t.slot.name, sub: mealSub(p, today, t.slot.id), checkAct: 'meal-toggle', openAct: 'meal-open' });
+        return taskRow({ done: t.done, date: today, slot: t.slot.id, time: t.time, title: t.slot.name,
+          sub: (t.slot.place === 'work' ? 'בעבודה · ' : '') + mealSub(p, today, t.slot.id), checkAct: 'meal-toggle', openAct: 'meal-open' });
       }
       if (t.kind === 'sleep') {
-        return taskRow({ done: t.done, date: today, time: plan.wake, title: 'שינה',
+        return taskRow({ done: t.done, date: today, time: t.time, title: 'שינה',
           sub: t.done ? L.num(day.sleep) + ' שעות הלילה' : 'כמה שעות ישנת הלילה?', checkAct: 'sleep-open', openAct: 'sleep-open' });
       }
       if (t.kind === 'workout') {
         var w = L.workoutOn(p, today);
-        return taskRow({ done: t.done, date: today, time: plan.trainTime, title: 'אימון כוח ' + (w ? w.key : key),
+        return taskRow({ done: t.done, date: today, time: t.time, title: 'אימון כוח ' + (w ? w.key : key),
           sub: w ? 'בוצע · ' + Math.round((w.durSec || 0) / 60) + ' דקות' : p.session ? 'אימון באמצע. לוחצים כדי להמשיך' :
             L.sessionList(plan, key).length + ' תרגילים · כ-' + estimateMin(plan, L.sessionList(plan, key)) + ' דקות',
           checkAct: w ? 'workout-view' : 'workout-start', openAct: w ? 'workout-view' : 'workout-start' });
       }
-      return taskRow({ done: t.done, date: today, time: plan.trainTime, title: 'הליכה',
-        sub: t.done ? day.walk.min + ' דקות' : plan.cardioMin + ' דקות, בקצב שאפשר לדבר בו', checkAct: 'walk-open', openAct: 'walk-open' });
+      return taskRow({ done: t.done, date: today, time: t.time, title: 'הליכה',
+        sub: t.done ? day.walk.min + ' דקות' : dp.cardioMin + ' דקות, ' + (dp.walkShort ? 'אחרי ארוחת הצהריים' : 'בקצב שאפשר לדבר בו'), checkAct: 'walk-open', openAct: 'walk-open' });
     });
 
     var pw = partner ? L.weekStats(partner, ws, today) : null, ps = partner ? L.dayScore(partner, today) : null;
+    var tn = L.tonight(p, today);
 
     return html`
     <section class="hero">
@@ -126,10 +197,14 @@
       <button type="button" class="btn btn-main" data-act="workout-start">להתאמן היום</button>
     </section>` : ''}
 
+    ${workCard(p, today)}
+
     <section class="block">
       <div class="block-head"><h2>המשימות של היום</h2></div>
       <ul class="tasks">${rows}</ul>
     </section>
+
+    ${tomorrowCard(p, today)}
 
     <section class="block">
       <div class="block-head"><h2>מים</h2><span class="count"><b>${water}</b> מתוך ${plan.water} כוסות</span></div>
@@ -140,7 +215,8 @@
 
     <section class="block">
       <div class="block-head"><h2>שינה</h2><span class="count"><b>${L.num(plan.sleepHours)}</b> שעות בלילה</span></div>
-      <p class="lead">הלילה נכנסים למיטה עד <b class="clock">${L.bedtime(plan)}</b>, כדי לקום ב-<b class="clock">${plan.wake}</b>. מתחילים להירגע ב-<b class="clock">${L.winddown(plan)}</b>.</p>
+      <p class="lead">הלילה נכנסים למיטה עד <b class="clock">${tn.bed}</b>, כדי לקום ב-<b class="clock">${tn.wake}</b>${tn.workTomorrow ? ' ליום העבודה של מחר' : ''}. מתחילים להירגע ב-<b class="clock">${tn.winddown}</b>.</p>
+      ${tn.late ? html`<p class="notice">${icon('info')}<span>יום העבודה נגמר מאוחר, אז הלילה יוצאות בערך ${L.num(tn.hours)} שעות שינה. נכנסים למיטה ברגע שאפשר.</span></p>` : ''}
       <details class="more"><summary>למה זה חשוב, ואיך ישנים טוב יותר</summary>
         <p>${D.SLEEP_WHY}</p>
         <ul class="ticks">${D.SLEEP_TIPS.map(function (t) { return html`<li>${t}</li>`; })}</ul>
@@ -170,7 +246,7 @@
   function nextStrengthLabel(p, today) {
     for (var i = 0; i < 8; i++) {
       var d = L.addDays(today, i);
-      if (p.plan.strengthDays.indexOf(L.dow(d)) !== -1 && !L.workoutOn(p, d)) {
+      if (L.dayPlan(p, d).strength && !L.workoutOn(p, d)) {
         return i === 0 ? 'היום' : i === 1 ? 'מחר' : 'יום ' + D.DAYS[L.dow(d)];
       }
     }
@@ -194,6 +270,11 @@
     var walked = day.walk && day.walk.min > 0;
     var alternate = plan.strengthDays.length >= 2 || plan.stage >= 2, other = key === 'A' ? 'B' : 'A';
     var history = p.workouts.slice().reverse().slice(0, 8);
+    var moves = [];
+    L.weekSchedule(p, ws).forEach(function (x, i, sch) {
+      if (x.strength && x.from != null) moves.push('אימון הכוח עבר מיום ' + D.DAYS[x.from] + ' ליום ' + D.DAYS[i] + ', כי ביום ' + D.DAYS[x.from] + ' עובדים עד ' + sch[x.from].work.end + '.');
+      if (x.strength && x.tight) moves.push('ביום ' + D.DAYS[i] + ' עובדים עד ' + x.work.end + ' ואין יום פנוי השבוע. אימון קצר אחרי העבודה, או מסמנים יום חופשי כשיש.');
+    });
 
     return html`
     <header class="page-head"><h1>אימונים</h1>
@@ -224,6 +305,8 @@
         <button type="button" class="link" data-act="settings-open" data-sec="train">שינוי ימים</button></div>
       ${weekStrip(p, today, ws)}
       <ul class="legend"><li>${icon('dumbbell')} אימון כוח</li><li>${icon('walk')} הליכה</li><li><i class="strip-dot"></i> מנוחה</li></ul>
+      ${moves.map(function (m) { return html`<p class="notice">${icon('info')}<span>${m}</span></p>`; })}
+      <button type="button" class="link" data-act="weekplan-open">ימי העבודה של השבוע</button>
     </section>
 
     <section class="block">
@@ -294,7 +377,8 @@
     var p = S.profile(), plan = p.plan, today = L.today(), ws = L.weekStart(today);
     var date = U.foodDate || today;
     if (date < ws || date > L.addDays(ws, 6)) date = today;
-    var day = L.day(p, date), slots = L.slotsOn(plan), future = date > today;
+    var day = L.day(p, date), slots = L.daySlots(p, date), future = date > today;
+    var wd = L.workDay(p, date), pack = wd.on ? L.packList(p, date) : [], asked = wd.on || wd.set;
     var prot = proteinToday(p, date), protGoal = L.proteinServings(p);
     var eaten = slots.filter(function (s) { return (day.meals || {})[s.id] && day.meals[s.id].done; }).length;
 
@@ -304,21 +388,28 @@
     </header>
 
     <div class="daytabs" role="tablist" aria-label="ימי השבוע">${[0, 1, 2, 3, 4, 5, 6].map(function (i) {
-      var d = L.addDays(ws, i), on = d === date;
-      return html`<button type="button" role="tab" aria-selected="${on ? 'true' : 'false'}" class="daytab${on ? ' on' : ''}${d === today ? ' is-today' : ''}" data-act="food-day" data-date="${d}">
+      var d = L.addDays(ws, i), on = d === date, work = L.workDay(p, d).on;
+      return html`<button type="button" role="tab" aria-selected="${on ? 'true' : 'false'}" class="daytab${on ? ' on' : ''}${d === today ? ' is-today' : ''}${work ? ' is-work' : ''}" data-act="food-day" data-date="${d}"${work ? U.raw(' aria-label="יום ' + D.DAYS[i] + ', יום עבודה"') : ''}>
         <span>${D.DAYS_SHORT[i]}</span><small>${L.parse(d).getDate()}</small></button>`;
     })}</div>
+
+    <div class="work-now work-bar">${icon(wd.on ? 'work' : 'home')}
+      <div><b>${wd.on ? html`יום עבודה ${hours(wd)}` : asked ? 'יום חופשי' : 'עובדים ביום הזה?'}</b>
+        <small>${wd.on ? 'השעות והמנות מותאמות לעבודה' : 'ביום עבודה השעות והמנות משתנות'}</small></div>
+      <button type="button" class="link" data-act="work-open" data-date="${date}">${asked ? 'שינוי' : 'לסמן'}</button>
+    </div>
 
     <section class="block">
       <div class="block-head"><h2>${date === today ? 'התפריט של היום' : 'התפריט ל' + L.fmtDateLong(date)}</h2>
         ${future ? '' : html`<span class="count"><b>${eaten}</b> מתוך ${slots.length}</span>`}</div>
       ${plan.portion === 'small' ? html`<p class="notice">${icon('info')}<span>מנות קטנות: מתחילים מהחלבון, אחר כך ירקות, ובסוף הפחמימה. לא חייבים לסיים.</span></p>` : ''}
       ${plan.portion === 'plus' ? html`<p class="notice">${icon('info')}<span>מנות מוגדלות: מוסיפים חצי מנת חלבון וכמה ירקות שרוצים, בלי להגדיל את הפחמימה.</span></p>` : ''}
+      ${pack.length ? html`<p class="notice">${icon('work')}<span><b>לוקחים לעבודה:</b> ${pack.map(function (x) { return x.meal ? x.meal.title : x.slot.name; }).join(' · ')}</span></p>` : ''}
       <div class="meals">${slots.map(function (s) {
-        var m = (day.meals || {})[s.id], done = !!(m && m.done), planned = L.plannedMeal(plan, date, s.id);
+        var m = (day.meals || {})[s.id], done = !!(m && m.done), planned = L.dayMeal(p, date, s.id);
         var shown = done && m.opt ? (L.mealById(plan, s.id, m.opt) || planned) : planned;
         return html`<article class="meal${done ? ' is-done' : ''}">
-          <div class="meal-head"><span class="meal-time">${s.time}</span><h3>${s.name}</h3></div>
+          <div class="meal-head"><span class="meal-time">${s.time}</span><h3>${s.name}</h3>${s.place === 'work' ? html`<i class="tag tag-work">בעבודה</i>` : ''}</div>
           ${done && m.text ? html`<p class="meal-title">${m.text}</p><p class="meal-detail">אכלתי משהו אחר</p>` :
             shown ? html`<p class="meal-title">${shown.title}</p><p class="meal-detail">${shown.detail}</p>` : ''}
           <div class="meal-actions">
@@ -351,6 +442,8 @@
         return html`<details class="more"${i === 0 ? U.raw(' open') : ''}><summary>${g.title}</summary>
           <ul class="${g.good ? 'ticks' : 'crosses'}">${g.items.map(function (t) { return html`<li>${t}</li>`; })}</ul></details>`;
       })}
+      <details class="more"${wd.on ? U.raw(' open') : ''}><summary>ביום עבודה</summary>
+        <ul class="ticks">${D.WORK_TIPS.map(function (t) { return html`<li>${t}</li>`; })}</ul></details>
       ${plan.tips.indexOf('eatingOut') !== -1 ? html`<details class="more" open><summary>כשאוכלים בחוץ</summary>
         <ul class="ticks">${D.EATING_OUT.map(function (t) { return html`<li>${t}</li>`; })}</ul></details>` : ''}
     </section>
@@ -586,7 +679,7 @@
     var m = day.meals[d.slot];
     if (m && m.done) { delete day.meals[d.slot]; }
     else {
-      var planned = L.plannedMeal(p.plan, d.date, d.slot);
+      var planned = L.dayMeal(p, d.date, d.slot);
       day.meals[d.slot] = { done: true, opt: planned ? planned.id : null, text: '' };
       U.toast(U.cheer(), 'good');
     }
