@@ -38,11 +38,13 @@ for fn in sorted(os.listdir(os.path.join(out, "cad"))):
     if fn.endswith(".dxf"):
         shutil.copy(os.path.join(out, "cad", fn), dirs["02-autocad-dxf"])
 shutil.copy(os.path.join(out, "deliver", "villa84.ifc"), dirs["03-revit"])
-for fn in ("villa84.dyn", "villa84-revit-data.json"):
+for fn in ("villa84.dyn", "villa84-revit-data.json", "villa84-revit-extras.json"):
     shutil.copy(os.path.join(out, "revit", fn), dirs["03-revit"])
 shutil.copy(os.path.join(HERE, "revit", "villa84_build.py"), dirs["03-revit"])
 shutil.copy(os.path.join(HERE, "README-revit-he.txt"), dirs["03-revit"])
 shutil.copy(os.path.join(HERE, "PROMPT-claude-local-he.txt"), dirs["03-revit"])
+shutil.copy(os.path.join(HERE, "revit", "villa84_extras.py"), dirs["03-revit"])
+shutil.copy(os.path.join(HERE, "PROMPT-extras-he.txt"), dirs["03-revit"])
 for fn in sorted(os.listdir(os.path.join(out, "deliver"))):
     if fn.endswith(".glb"):
         shutil.copy(os.path.join(out, "deliver", fn), dirs["04-3d"])
