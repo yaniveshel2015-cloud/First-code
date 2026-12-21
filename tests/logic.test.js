@@ -421,4 +421,27 @@ test('old saved data gets work settings when it loads', () => {
   assert.deepStrictEqual(st.profiles.eli.plan.workMenu, {});
 });
 
+test('waist-to-height: needs a height, then gives ratio, goal and distance', () => {
+  const p = profile();
+  assert.strictEqual(L.waistRatio(p), null);
+  p.info.height = 175;
+  assert.deepStrictEqual(L.waistRatio(p), { height: 175, goal: 87.5, ratio: null });
+  p.metrics.push({ date: SUN, waist: 98 });
+  let r = L.waistRatio(p);
+  assert.deepStrictEqual([L.ratio2(r.ratio), r.zone, r.toGo, r.first], ['0.56', 'up', 10.5, null]);
+  p.metrics.push({ date: '2027-01-03', waist: 95.5 });
+  r = L.waistRatio(p);
+  assert.deepStrictEqual([L.ratio2(r.ratio), r.toGo, L.ratio2(r.first.ratio), r.first.waist], ['0.55', 8, '0.56', 98]);
+  assert.ok(!L.earnedBadges(p, '2027-01-03').half);
+  p.metrics.push({ date: '2027-06-06', waist: 87.5 });
+  assert.deepStrictEqual([L.waistRatio(p).zone, L.waistRatio(p).toGo], ['up', 0.5], 'exactly half is not yet under half');
+  p.metrics.push({ date: '2027-07-04', waist: 87 });
+  assert.deepStrictEqual([L.waistRatio(p).zone, L.waistRatio(p).toGo], ['ok', 0]);
+  assert.strictEqual(L.earnedBadges(p, '2027-07-04').half, 1);
+  p.info.height = 150;
+  assert.strictEqual(L.waistRatio(p).zone, 'up');
+  p.info.height = 140; p.metrics = [{ date: SUN, waist: 90 }];
+  assert.strictEqual(L.waistRatio(p).zone, 'high');
+});
+
 console.log('\n' + passed + ' passed');

@@ -503,6 +503,61 @@
     return html`<span class="delta ${good ? 'good' : 'flat'}">${v > 0 ? '+' : '−'}${L.num(Math.abs(v))}</span>`;
   }
 
+  /* סרגל היחס: נקודה על ציר מ-0.4 עד 0.7, הטווח המומלץ מסומן, והיעד בקו מקווקו. הציר משמאל לימין. */
+  function ratioScale(wr) {
+    var W = 320, H = 78, pl = 16, pr = 16, lo = 0.4, hi = 0.7, y = 38;
+    function x(v) { return Math.round((pl + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (W - pl - pr)) * 10) / 10; }
+    var now = x(wr.ratio), start = wr.first && Math.abs(wr.first.ratio - wr.ratio) >= 0.005 ? x(wr.first.ratio) : null;
+    var anchor = now < 34 ? 'start' : now > W - 34 ? 'end' : 'middle';
+    return html`<div class="ratio" dir="ltr">
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="יחס מותניים לגובה: ${L.ratio2(wr.ratio)}. היעד: מתחת ל-0.5.${wr.first ? ' בנקודת הפתיחה: ' + L.ratio2(wr.first.ratio) + '.' : ''}">
+        <rect class="ratio-zone" x="${x(0.4)}" y="${y - 9}" width="${x(0.5) - x(0.4)}" height="18" rx="4"/>
+        <line class="ratio-axis" x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}"/>
+        ${[0.4, 0.6, 0.7].map(function (t) { return html`<line class="ratio-axis" x1="${x(t)}" x2="${x(t)}" y1="${y - 4}" y2="${y + 4}"/><text class="ratio-tick" x="${x(t)}" y="${y + 26}" text-anchor="middle">${t}</text>`; })}
+        <line class="ratio-goal" x1="${x(0.5)}" x2="${x(0.5)}" y1="${y - 12}" y2="${y + 13}"/>
+        <text class="ratio-tick ratio-goal-label" x="${x(0.5)}" y="${y + 26}" text-anchor="middle">היעד 0.5</text>
+        ${start != null ? html`<circle class="ratio-start" cx="${start}" cy="${y}" r="4.5"><title>נקודת הפתיחה: ${L.ratio2(wr.first.ratio)}</title></circle>` : ''}
+        <circle class="ratio-now" cx="${now}" cy="${y}" r="7"><title>עכשיו: ${L.ratio2(wr.ratio)}</title></circle>
+        <text class="ratio-value" x="${now}" y="${y - 19}" text-anchor="${anchor}">${L.ratio2(wr.ratio)}</text>
+      </svg>
+    </div>
+    <ul class="legend ratio-legend">
+      <li><i class="key key-now"></i> עכשיו ${L.ratio2(wr.ratio)}</li>
+      ${start != null ? html`<li><i class="key key-start"></i> נקודת הפתיחה ${L.ratio2(wr.first.ratio)}</li>` : ''}
+      <li><i class="key key-zone"></i> הטווח המומלץ: 0.4 עד 0.5</li>
+    </ul>`;
+  }
+
+  function ratioBlock(p) {
+    var wr = L.waistRatio(p);
+    if (!wr) {
+      return html`<section class="block">
+        <div class="block-head"><h2>מותניים ביחס לגובה</h2></div>
+        <p class="lead">היקף המותניים אומר יותר כשמשווים אותו לגובה. היעד פשוט: מותניים קטנים מחצי הגובה.</p>
+        <div class="field"><span>הגובה שלי</span>${U.stepper({ id: 'h-height', value: null, placeholder: 170, step: 1, min: 120, max: 220, unit: 'ס״מ', label: 'גובה' })}</div>
+        <button type="button" class="btn btn-main" data-act="height-save">שמירת הגובה</button>
+      </section>`;
+    }
+    var edit = html`<button type="button" class="link" data-act="height-open">הגובה: ${L.num(wr.height)} ס״מ · שינוי</button>`;
+    if (wr.ratio == null) {
+      return html`<section class="block">
+        <div class="block-head"><h2>מותניים ביחס לגובה</h2></div>
+        <p class="lead">לפי הגובה שלך, היעד הוא היקף מותניים של פחות מ-${L.num(wr.goal)} ס״מ. אחרי מדידת המותניים הראשונה יופיע כאן המרחק מהיעד.</p>
+        ${edit}
+      </section>`;
+    }
+    var dropped = wr.first ? Math.round((wr.first.waist - wr.waist) * 10) / 10 : 0;
+    return html`<section class="block">
+      <div class="block-head"><h2>מותניים ביחס לגובה</h2></div>
+      ${ratioScale(wr)}
+      <p class="lead">${wr.zone === 'ok'
+        ? html`המותניים (${L.num(wr.waist)} ס״מ) קטנים מחצי הגובה (${L.num(wr.goal)} ס״מ). זה היעד, ועכשיו שומרים עליו.`
+        : html`המותניים: ${L.num(wr.waist)} ס״מ. חצי מהגובה: ${L.num(wr.goal)} ס״מ. <b>עוד ${wr.toGo === 0.5 ? 'חצי' : L.num(wr.toGo)} ס״מ עד היעד.</b>`}${dropped > 0 ? ' מאז ' + L.fmtDate(wr.first.date) + ' ירדו ' + L.num(dropped) + ' ס״מ.' : ''}</p>
+      <details class="more"><summary>מה המספר הזה אומר</summary><p>${D.WAIST_RATIO_ABOUT}</p></details>
+      ${edit}
+    </section>`;
+  }
+
   U.views.metrics = function () {
     var p = S.profile(), list = p.metrics;
     function has(id) { return list.some(function (x) { return x[id] != null; }); }
@@ -519,6 +574,7 @@
         <span class="stat-sub">${f && l && f !== l ? html`${delta(Math.round((l[id] - f[id]) * 10) / 10, true)} מאז ${L.fmtDate(f.date)}` : l ? 'נקודת הפתיחה' : 'עוד לא נמדד'}</span></div>`;
     }
     var lab = p.labs[p.labs.length - 1], prevLab = p.labs[p.labs.length - 2];
+    var height = p.info.height >= 100 ? p.info.height : null, showRatio = height && has('waist');
 
     return html`
     <header class="page-head"><h1>מדדים</h1>
@@ -528,12 +584,14 @@
 
     <button type="button" class="btn btn-main btn-xl" data-act="metric-open">${icon('plus')}<span>מדידה חדשה</span></button>
 
+    ${ratioBlock(p)}
+
     <section class="block">
       <div class="block-head"><h2>המגמה שלי</h2></div>
       <div class="chips" role="group" aria-label="בחירת מדד">${withData.map(function (m) {
         return html`<button type="button" class="chip${m.id === mdef.id ? ' on' : ''}" data-act="metric-pick" data-v="${m.id}" aria-pressed="${m.id === mdef.id ? 'true' : 'false'}">${m.name}</button>`;
       })}</div>
-      ${points.length ? html`<p class="chart-title">${mdef.name} (${mdef.unit})</p>${lineChart(points, mdef.unit, mdef.name)}
+      ${points.length ? html`<p class="chart-title">${mdef.name} (${mdef.unit})${mdef.id === 'waist' && height ? ' · היעד לפי הגובה: מתחת ל-' + L.num(height / 2) : ''}</p>${lineChart(points, mdef.unit, mdef.name)}
         ${points.length === 1 ? html`<p class="muted">זו נקודת הפתיחה. אחרי המדידה הבאה נראה כאן את המגמה.</p>` : ''}` :
         html`<p class="empty">עוד אין מדידות של ${mdef.name}. המדידה הראשונה היא נקודת הפתיחה שלך.</p>`}
     </section>
@@ -541,9 +599,10 @@
     <section class="block">
       <div class="block-head"><h2>כל המדידות</h2></div>
       ${list.length ? html`<div class="table-wrap"><table class="table">
-        <thead><tr><th>תאריך</th>${cols.map(function (m) { return html`<th>${m.name}</th>`; })}<th><span class="sr">עריכה</span></th></tr></thead>
+        <thead><tr><th>תאריך</th>${cols.map(function (m) { return html`<th>${m.name}</th>`; })}${showRatio ? html`<th>יחס לגובה</th>` : ''}<th><span class="sr">עריכה</span></th></tr></thead>
         <tbody>${list.slice().reverse().map(function (m) {
           return html`<tr><th>${L.fmtDate(m.date)}</th>${cols.map(function (d) { return html`<td>${m[d.id] != null ? L.num(m[d.id]) : '·'}</td>`; })}
+            ${showRatio ? html`<td>${m.waist != null ? L.ratio2(m.waist / height) : '·'}</td>` : ''}
             <td><button type="button" class="icon-btn icon-sm" data-act="metric-open" data-date="${m.date}" aria-label="עריכת המדידה מ-${L.fmtDate(m.date)}">${icon('edit')}</button></td></tr>`;
         })}</tbody></table></div>` : html`<p class="empty">כאן תופיע טבלה של כל המדידות.</p>`}
       <details class="more"><summary>איך מודדים נכון</summary>
@@ -670,6 +729,23 @@
   };
   U.actions['food-day'] = function (d) { U.foodDate = d.date; U.renderMain(); };
   U.actions['metric-pick'] = function (d) { U.metric = d.v; U.renderMain(); };
+
+  /* גובה: נדרש כדי לחשב את יחס המותניים לגובה */
+  U.actions['height-open'] = function () { U.openSheet('height', { title: 'גובה' }); };
+  U.sheets.height = function () {
+    var p = S.profile();
+    return U.sheetFrame('הגובה שלי', html`
+      <p class="muted">לפי הגובה מחושב יעד המותניים: פחות מחצי הגובה.</p>
+      ${U.stepper({ id: 'h-height', value: p.info.height, placeholder: 170, step: 1, min: 120, max: 220, unit: 'ס״מ', label: 'גובה', big: true })}`,
+      html`<button type="button" class="btn btn-main" data-act="height-save">שמירה</button>`);
+  };
+  U.actions['height-save'] = function () {
+    var p = S.profile(), h = U.numVal('h-height');
+    if (h == null || h < 120 || h > 220) { U.toast('מזינים גובה בסנטימטרים, בין 120 ל-220'); return; }
+    p.info.height = Math.round(h);
+    U.sheet = null;
+    U.toast('הגובה נשמר. היעד: מותניים של פחות מ-' + L.num(L.waistRatio(p).goal) + ' ס״מ.', 'good'); U.commit();
+  };
   U.actions['week-nav'] = function (d) { U.weekOffset = Math.min(0, U.weekOffset + (+d.d)); U.renderMain(); };
 
   /* סימון מהיר של ארוחה לפי התפריט המתוכנן */

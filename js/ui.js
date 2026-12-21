@@ -5,7 +5,7 @@
   var U = {
     tab: 'today', page: null, sheet: null,
     views: {}, pages: {}, sheets: {}, actions: {}, changes: {},
-    foodDate: null, metric: 'weight', weekOffset: 0
+    foodDate: null, metric: null, weekOffset: 0
   };
 
   /* ---------- HTML בטוח: כל ערך שמוכנס לתבנית עובר escape, אלא אם נעטף ב-raw ---------- */

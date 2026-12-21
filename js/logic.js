@@ -435,6 +435,22 @@
     return null;
   };
 
+  /* יחס מותניים לגובה: היקף המותניים חלקי הגובה. היעד המקובל: מותניים קטנים מחצי הגובה (מתחת ל-0.5). */
+  L.ratio2 = function (r) { return (Math.round(r * 100) / 100).toFixed(2); };
+  L.waistRatio = function (profile) {
+    var h = profile.info ? profile.info.height : null;
+    if (!h || h < 100) return null;
+    var last = L.lastMetric(profile, 'waist'), first = L.firstMetric(profile, 'waist'), goal = Math.round(h) / 2;
+    if (!last) return { height: h, goal: goal, ratio: null };
+    var r = last.waist / h;
+    return {
+      height: h, goal: goal, waist: last.waist, date: last.date, ratio: r,
+      zone: r < 0.5 ? 'ok' : r < 0.6 ? 'up' : 'high',
+      toGo: r < 0.5 ? 0 : Math.max(0.5, Math.round((last.waist - goal) * 2) / 2),
+      first: first !== last ? { ratio: first.waist / h, waist: first.waist, date: first.date } : null
+    };
+  };
+
   /* מנות חלבון ביום: כ-1.2 גרם לק״ג, מנה היא כ-25 גרם */
   L.proteinServings = function (profile) {
     var m = L.lastMetric(profile, 'weight'), n = m ? Math.round(m.weight * 1.2 / 25) : 4;
@@ -791,6 +807,8 @@
     var f = L.firstMetric(profile, 'waist'), l = L.lastMetric(profile, 'waist');
     if (f && l && f.waist - l.waist >= 2) got.waist2 = 1;
     if (f && l && f.waist - l.waist >= 5) got.waist5 = 1;
+    var wr = L.waistRatio(profile);
+    if (wr && wr.ratio != null && wr.ratio < 0.5) got.half = 1;
     if (profile.checkins.length >= 1) got.checkin1 = 1;
     if (profile.checkins.length >= 4) got.checkin4 = 1;
     return got;

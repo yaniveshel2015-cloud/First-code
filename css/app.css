@@ -673,3 +673,19 @@ input:focus-visible, textarea:focus-visible { outline: none; border-color: var(-
   .wp-times input::-webkit-calendar-picker-indicator { display: none; }
   .wp-times input { padding-inline: 6px; text-align: center; }
 }
+
+/* ---------- יחס מותניים לגובה ---------- */
+.ratio svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ratio-zone { fill: var(--accent); opacity: .14; }
+.ratio-axis { stroke: var(--line); stroke-width: 1; }
+.ratio-goal { stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.ratio-tick { font-size: 12.5px; fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ratio-goal-label { fill: var(--ink-2); font-weight: 600; }
+.ratio-now { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.ratio-start { fill: var(--surface); stroke: var(--ink-3); stroke-width: 2; }
+.ratio-value { font-size: 17px; font-weight: 700; fill: var(--ink); font-variant-numeric: tabular-nums; }
+.ratio-legend { margin-top: -4px; }
+.key { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.key-now { background: var(--accent); }
+.key-start { background: var(--surface); border: 2px solid var(--ink-3); }
+.key-zone { border-radius: 3px; width: 16px; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }

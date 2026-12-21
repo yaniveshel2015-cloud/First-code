@@ -1,5 +1,5 @@
 /* צעד צעד — עבודה לא מקוונת. מעלים את VERSION בכל עדכון של האפליקציה. */
-const VERSION = 'tzaad-v2';
+const VERSION = 'tzaad-v3';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/fonts.css', 'css/app.css',
