@@ -56,12 +56,29 @@
       : { days: [0, 1, 2, 3, 4], start: '06:00', end: '18:00', prep: 60 };
   };
 
+  /* תזכורות: מה מזכירים, כמה זמן לפני, ותזכורות שהוסיפו בעצמם */
+  L.newReminders = function () {
+    return {
+      notify: false, seen: false,
+      meals: { on: true, lead: 10, off: {} },
+      workout: { on: true, lead: 30 },
+      walk: { on: true, lead: 15 },
+      pack: { on: true, time: '20:00' },
+      sleep: { on: true, lead: 30 },
+      measure: { on: true, dow: 5, time: '07:30' },
+      checkin: { on: true, dow: 5, time: '14:00' },
+      custom: [],
+      cal: { last: null, range: 'month', seq: 0 }
+    };
+  };
+
   L.newProfile = function (id, name, gender, color, today) {
     return {
       id: id, name: name, gender: gender, color: color,
       setupDone: false,
       info: { age: null, height: null },
       work: L.newWork(id),
+      reminders: L.newReminders(),
       plan: L.newPlan(today),
       days: {}, workouts: [], metrics: [], labs: [], checkins: [],
       badges: {}, changes: [], session: null
@@ -70,7 +87,7 @@
 
   L.newState = function (today) {
     return {
-      v: 1, active: 'eli', device: 'both', welcomed: false, sound: true,
+      v: 1, active: 'eli', device: 'both', welcomed: false, sound: true, fired: {},
       profiles: {
         eli: L.newProfile('eli', 'אלי', 'm', 'teal', today),
         sigalit: L.newProfile('sigalit', 'סיגלית', 'f', 'berry', today)
@@ -821,6 +838,194 @@
       if (!profile.badges[id]) { profile.badges[id] = today; fresh.push(id); }
     });
     return fresh;
+  };
+
+  /* ---------- תזכורות ---------- */
+  L.LEADS = [0, 5, 10, 15, 30, 60];
+  L.leadText = function (lead) {
+    return !lead ? 'בזמן' : lead === 60 ? 'שעה לפני' : lead + ' דקות לפני';
+  };
+
+  /* משך משוער של אימון כוח, בדקות */
+  L.estimateMin = function (plan, list) {
+    var sec = D.WARMUP.sec + D.COOLDOWN.sec;
+    sec += list.length * (plan.sets * (45 + plan.restSec) + 45);
+    return Math.max(15, Math.round(sec / 60 / 5) * 5);
+  };
+
+  /* התזכורות של יום מסוים, לפי התוכנית של אותו יום (כולל יום עבודה).
+     min = השעה של הדבר עצמו בדקות מחצות (שינה אחרי חצות: מעל 1440), fire = מתי מזכירים. */
+  L.reminders = function (profile, date, opts) {
+    var r = profile.reminders || L.newReminders(), plan = profile.plan, day = L.day(profile, date), out = [];
+    var plain = !!(opts && opts.plain), today = (opts && opts.today) || L.today();
+    var dp = L.dayPlan(profile, date), tm = L.addDays(date, 1);
+    function add(o) {
+      o.lead = o.lead || 0;
+      o.fire = Math.max(0, o.min - o.lead);
+      o.time = L.fromMin(o.min); o.at = L.fromMin(o.fire);
+      o.note = [o.pre, o.detail].filter(Boolean).join(' · ');
+      if (!o.text) o.text = o.title + ' ב-' + o.time;
+      if (plain) o.done = false;
+      out.push(o);
+    }
+    if (r.meals.on) {
+      L.daySlots(profile, date).forEach(function (s) {
+        if (r.meals.off && r.meals.off[s.id]) return;
+        var m = (day.meals || {})[s.id], meal = L.dayMeal(profile, date, s.id);
+        add({ id: 'meal:' + s.id, kind: 'meal', slot: s.id, min: L.toMin(s.time), lead: r.meals.lead, dur: 20, title: s.name,
+          pre: s.place === 'work' ? 'בעבודה' : '', detail: meal ? meal.title : '', tab: 'today', done: !!(m && m.done) });
+      });
+    }
+    if (r.workout.on && dp.strength) {
+      var list = L.sessionList(plan, L.nextKey(profile));
+      add({ id: 'workout', kind: 'workout', min: L.toMin(dp.trainTime), lead: r.workout.lead, dur: L.estimateMin(plan, list), title: 'אימון כוח',
+        detail: list.length + ' תרגילים, כ-' + L.estimateMin(plan, list) + ' דקות. נעליים ובקבוק מים.', tab: 'workout', done: !!L.workoutOn(profile, date) });
+    }
+    if (r.walk.on && dp.cardio) {
+      add({ id: 'walk', kind: 'walk', min: L.toMin(dp.walkTime), lead: r.walk.lead, dur: dp.cardioMin, title: 'הליכה',
+        detail: dp.cardioMin + ' דקות, ' + (dp.walkShort ? 'אחרי ארוחת הצהריים' : 'בקצב שאפשר לדבר בו'), tab: 'today', done: !!(day.walk && day.walk.min > 0) });
+    }
+    if (r.pack.on && L.workDay(profile, tm).on) {
+      var pack = L.packList(profile, tm);
+      if (pack.length) {
+        var wd = L.workDay(profile, date), pt = L.toMin(r.pack.time);
+        if (wd.on) pt = Math.max(pt, wd.e + 30);
+        add({ id: 'pack', kind: 'pack', min: Math.min(pt, 1435), dur: 15, title: 'אוכל למחר', text: 'מחר עובדים: מכינים אוכל לקחת',
+          detail: pack.map(function (x) { return x.meal ? x.meal.title : x.slot.name; }).join(', '), tab: 'today', done: false });
+      }
+    }
+    if (r.sleep.on) {
+      var tn = L.tonight(profile, date), bed = L.toMin(tn.bed);
+      if (bed < 12 * 60) bed += 1440;
+      add({ id: 'sleep', kind: 'sleep', min: bed, lead: r.sleep.lead, dur: 15, title: 'שעת שינה', text: 'למיטה ב-' + tn.bed,
+        detail: 'קימה ב-' + tn.wake + ', ' + L.num(tn.hours) + ' שעות שינה', tab: 'today', done: false });
+    }
+    if (r.measure.on && L.dow(date) === r.measure.dow) {
+      add({ id: 'measure', kind: 'measure', min: L.toMin(r.measure.time), dur: 10, title: 'מדידה שבועית',
+        detail: 'משקל והיקף מותניים, לפני האוכל והשתייה', tab: 'metrics',
+        done: profile.metrics.some(function (m) { return m.date === date; }) });
+    }
+    if (r.checkin.on && L.dow(date) === r.checkin.dow) {
+      add({ id: 'checkin', kind: 'checkin', min: L.toMin(r.checkin.time), dur: 10, title: 'סיכום השבוע',
+        detail: 'שתי דקות של שאלות, והתוכנית מתעדכנת', tab: 'week', done: date <= today && !L.checkinTarget(profile, date) });
+    }
+    (r.custom || []).forEach(function (c) {
+      if (!c.on || !has(c.days, L.dow(date))) return;
+      add({ id: 'c:' + c.id, kind: 'custom', min: L.toMin(c.time), dur: 10, title: c.title, detail: '', tab: 'today', done: false });
+    });
+    out.sort(function (a, b) { return a.fire - b.fire || a.min - b.min; });
+    return out;
+  };
+
+  /* מה צריך להזכיר ברגע זה: מרגע התזכורת ועד grace דקות אחרי השעה עצמה, ורק מה שעוד לא בוצע ולא הוצג */
+  L.remindersDue = function (profile, today, nowMin, fired, grace) {
+    var out = [];
+    [[today, 0], [L.addDays(today, -1), 1440]].forEach(function (x) {
+      L.reminders(profile, x[0], { today: today }).forEach(function (it) {
+        var key = x[0] + '|' + profile.id + '|' + it.id;
+        if (it.done || nowMin < it.fire - x[1] || nowMin > it.min - x[1] + grace || (fired && fired[key])) return;
+        it.key = key; it.date = x[0];
+        out.push(it);
+      });
+    });
+    return out;
+  };
+
+  /* ---------- יומן (קובץ ics) ---------- */
+  var BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  var CAL_GENERIC = { meal: 'המנה של היום מופיעה באפליקציה', pack: 'מה מכינים מופיע באפליקציה' };
+
+  /* האירועים ליומן.
+     week: שבעת הימים הקרובים, יום אחרי יום, כולל ימי העבודה שסומנו.
+     month / always: אירועים שחוזרים כל שבוע לפי השבוע הקבוע, לארבעה שבועות או בלי תאריך סיום. */
+  L.calendarEvents = function (profile, opts) {
+    var range = opts.range || 'month', from = opts.from, nowMin = opts.nowMin == null ? -1 : opts.nowMin, out = [], i;
+    function slug(id) { return String(id).replace(/[^A-Za-z0-9]+/g, '-'); }
+    if (range === 'week') {
+      for (i = 0; i < 7; i++) {
+        var date = L.addDays(from, i);
+        L.reminders(profile, date, { today: from }).forEach(function (it) {
+          if (it.done || (i === 0 && it.min <= nowMin)) return;
+          out.push({ uid: 'd-' + date + '-' + slug(it.id), date: it.min >= 1440 ? L.addDays(date, 1) : date, min: it.min % 1440,
+            dur: it.dur, lead: it.lead, title: it.title, note: it.note, days: null, count: 0 });
+        });
+      }
+      return out;
+    }
+    /* השבוע הקבוע: בלי מה שסומן לימים מסוימים ובלי מה שכבר בוצע */
+    var tpl = {}, groups = {}, order = [];
+    Object.keys(profile).forEach(function (k) { tpl[k] = profile[k]; });
+    tpl.days = {}; tpl.workouts = []; tpl.metrics = [];
+    for (i = 0; i < 7; i++) {
+      var d0 = L.addDays(from, i);
+      L.reminders(tpl, d0, { plain: true, today: from }).forEach(function (it) {
+        var d = it.min >= 1440 ? L.addDays(d0, 1) : d0, min = it.min % 1440;
+        if (d === from && min <= nowMin) d = L.addDays(d, 7);
+        var key = it.id + '|' + min, g = groups[key];
+        if (!g) {
+          g = groups[key] = { uid: 'r-' + slug(it.id) + '-' + L.fromMin(min).replace(':', ''), date: d, min: min, dur: it.dur, lead: it.lead,
+            title: it.title, kind: it.kind, pre: it.pre, details: [], days: [], count: 0 };
+          order.push(key);
+        }
+        if (d < g.date) g.date = d;
+        g.days.push(L.dow(d)); g.details.push(it.detail || '');
+        if (it.pre !== g.pre) g.pre = '';
+      });
+    }
+    order.forEach(function (key) {
+      var g = groups[key], same = g.details.every(function (x) { return x === g.details[0]; });
+      var detail = same ? g.details[0] : (CAL_GENERIC[g.kind] || g.details[0]);
+      g.days.sort();
+      out.push({ uid: g.uid, date: g.date, min: g.min, dur: g.dur, lead: g.lead, title: g.title,
+        note: [g.pre, detail].filter(Boolean).join(' · '), days: g.days, count: range === 'month' ? 4 * g.days.length : 0 });
+    });
+    out.sort(function (a, b) { return a.min - b.min; });
+    return out;
+  };
+
+  function icsText(s) {
+    return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  }
+  /* שורה ביומן לא עוברת 75 בתים. עברית היא שני בתים לאות, ולכן סופרים בתים ולא תווים. */
+  function icsFold(line) {
+    var out = '', len = 0;
+    for (var i = 0; i < line.length; i++) {
+      var cp = line.codePointAt(i), wide = cp > 0xFFFF, n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+      if (len + n > 75) { out += '\r\n '; len = 1; }
+      out += wide ? line.substr(i, 2) : line.charAt(i);
+      len += n;
+      if (wide) i++;
+    }
+    return out;
+  }
+  function icsStamp(date, min) {
+    if (min >= 1440) { date = L.addDays(date, Math.floor(min / 1440)); min = min % 1440; }
+    return date.replace(/-/g, '') + 'T' + pad(Math.floor(min / 60)) + pad(min % 60) + '00';
+  }
+
+  /* קובץ היומן. השעות ״צפות״ (בלי אזור זמן), כלומר לפי השעון של הטלפון, גם כשעוברים לשעון קיץ. */
+  L.ics = function (events, opts) {
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tzaad Tzaad//Reminders//HE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+      'X-WR-CALNAME:' + icsText(opts.name)];
+    events.forEach(function (e) {
+      lines.push('BEGIN:VEVENT',
+        'UID:tz-' + opts.pid + '-' + e.uid + '@tzaad-tzaad',
+        'DTSTAMP:' + opts.stamp,
+        'SEQUENCE:' + (opts.seq || 0),
+        'DTSTART:' + icsStamp(e.date, e.min),
+        'DTEND:' + icsStamp(e.date, e.min + Math.max(5, e.dur || 10)));
+      if (e.days && e.days.length) {
+        lines.push('RRULE:FREQ=WEEKLY;' + (e.count ? 'COUNT=' + e.count + ';' : '') + 'WKST=SU;BYDAY=' +
+          e.days.map(function (d) { return BYDAY[d]; }).join(','));
+      }
+      lines.push('SUMMARY:' + icsText(e.title));
+      lines.push('DESCRIPTION:' + icsText((e.note ? e.note + '\n' : '') + 'תזכורת מהאפליקציה ״צעד צעד״'));
+      lines.push('CATEGORIES:' + icsText('צעד צעד'), 'TRANSP:TRANSPARENT',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText(e.title),
+        'TRIGGER:' + (e.lead ? '-PT' + e.lead + 'M' : 'PT0M'), 'END:VALARM', 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return lines.map(icsFold).join('\r\n') + '\r\n';
   };
 
   /* ---------- מוטיבציה ---------- */

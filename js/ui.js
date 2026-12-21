@@ -72,6 +72,7 @@
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     heart: '<path d="M12 20s-7-4.400-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.600-7 10-7 10z"/>',
     target: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+    bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21a2 2 0 0 0 4 0"/>',
     people: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.500"/><path d="M3 19c.500-3.500 3-5 6-5s5.500 1.500 6 5M15.500 14c2.500 0 4.500 1.200 5 4"/>'
   };
   U.icon = function (name, cls) {
@@ -140,10 +141,11 @@
 
   U.renderPage = function (keepScroll) {
     var el = U.$('#page'), top = keepScroll ? el.scrollTop : 0;
-    if (!U.page) { el.hidden = true; el.innerHTML = ''; document.body.classList.remove('has-page'); return; }
+    if (!U.page) { el.hidden = true; el.innerHTML = ''; document.body.classList.remove('has-page'); if (TZ.remind) TZ.remind.render(); return; }
     el.hidden = false; document.body.classList.add('has-page');
     el.innerHTML = U.pages[U.page.name](U.page).s;
     el.scrollTop = top;
+    if (TZ.remind) TZ.remind.render();
   };
 
   U.renderSheet = function (keepScroll) {
@@ -208,6 +210,47 @@
     el.className = 'toast show' + (kind ? ' toast-' + kind : '');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.className = 'toast'; }, 2600);
+  };
+
+  /* ---------- קבצים: הורדה ושיתוף ---------- */
+  /* בתצוגה המקדימה של Claude הדף לא מוריד קבצים בעצמו, אלא דרך יכולת ההורדות של הסביבה (אם ניתנה) */
+  U.dl = null;
+  try {
+    if (root.claude && root.claude.use) {
+      root.claude.use('downloads').then(function (dl) { U.dl = dl || null; if (dl && S.state) U.refresh(); }, function () { /* לא זמין */ });
+    }
+  } catch (e) { /* לא זמין */ }
+  U.canSave = function () { return !root.claude || !!U.dl; };
+  /* מחזיר הבטחה: saved, declined, failed או none */
+  U.saveFile = function (name, text, mime) {
+    if (root.claude) {
+      if (!U.dl) return Promise.resolve('none');
+      try {
+        return U.dl.save({ filename: name, data: text }).then(function () { return 'saved'; },
+          function (e) { return e && e.code === 'declined' ? 'declined' : 'failed'; });
+      } catch (e) { return Promise.resolve('failed'); }
+    }
+    try {
+      var url = URL.createObjectURL(new Blob([text], { type: mime })), a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      return Promise.resolve('saved');
+    } catch (e) { return Promise.resolve('failed'); }
+  };
+  function shareable(name, text, mime) {
+    if (root.claude || !navigator.canShare || !root.File) return null;
+    var f = new File([text], name, { type: mime });
+    return navigator.canShare({ files: [f] }) ? f : null;
+  }
+  U.canShareFile = function (name, mime) { try { return !!shareable(name, 'x', mime); } catch (e) { return false; } };
+  U.shareFile = function (name, text, mime, title) {
+    try {
+      var f = shareable(name, text, mime);
+      if (!f) return Promise.resolve('none');
+      return navigator.share({ files: [f], title: title }).then(function () { return 'shared'; },
+        function (e) { return e && e.name === 'AbortError' ? 'declined' : 'failed'; });
+    } catch (e) { return Promise.resolve('failed'); }
   };
 
   U.cheer = function () { return D.CHEERS[Math.floor(Math.random() * D.CHEERS.length)]; };

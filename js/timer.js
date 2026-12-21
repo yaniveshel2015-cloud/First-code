@@ -50,6 +50,7 @@
     T.vibrate([200, 100, 200, 100, 400]);
   };
   T.soundGo = function () { T.beep(990, 0.25); T.vibrate(150); };
+  T.soundRemind = function () { T.beep(784, 0.18, 0); T.beep(988, 0.35, 0.22); T.vibrate([120, 80, 120]); };
 
   T.keepAwake = function (on) {
     try {

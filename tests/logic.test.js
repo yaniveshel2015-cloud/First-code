@@ -444,4 +444,180 @@ test('waist-to-height: needs a height, then gives ratio, goal and distance', () 
   assert.strictEqual(L.waistRatio(p).zone, 'high');
 });
 
+/* ---------- תזכורות ויומן ---------- */
+function rmap(p, date, opts) { const o = {}; L.reminders(p, date, opts || { today: SUN }).forEach(x => { o[x.id] = x; }); return o; }
+function unfold(text) { return text.replace(/\r\n /g, '').split('\r\n'); }
+
+test('reminders: a free day follows the plan, each with its own lead time', () => {
+  const p = profile();                       // כוח ביום ראשון ב-18:00, הליכה בשלישי וחמישי
+  let r = rmap(p, SUN);
+  assert.deepStrictEqual([r['meal:breakfast'].time, r['meal:breakfast'].at, r['meal:breakfast'].lead], ['07:30', '07:20', 10]);
+  assert.deepStrictEqual([r.workout.time, r.workout.at], ['18:00', '17:30']);
+  assert.ok(!r.walk && !r.pack && !r.measure && !r.checkin, 'nothing that does not belong to Sunday');
+  assert.deepStrictEqual([r.sleep.time, r.sleep.at, r.sleep.text], ['23:00', '22:30', 'למיטה ב-23:00']);
+  assert.ok(!r['meal:treat'], 'a meal that is switched off in the plan is not reminded');
+  r = rmap(p, TUE);
+  assert.deepStrictEqual([r.walk.time, r.walk.at], ['18:00', '17:45']);
+  assert.ok(!r.workout);
+  r = rmap(p, FRI);
+  assert.deepStrictEqual([r.measure.at, r.checkin.at], ['07:30', '14:00']);
+  const order = L.reminders(p, SUN, { today: SUN }).map(x => x.fire);
+  assert.deepStrictEqual(order, order.slice().sort((a, b) => a - b), 'sorted by when they fire');
+});
+
+test('reminders: editing — off switches, lead times, single meals, own reminders', () => {
+  const p = profile(), rem = p.reminders;
+  rem.meals.lead = 30; rem.meals.off = { snack1: true };
+  rem.workout.on = false; rem.sleep.lead = 0;
+  rem.custom.push({ id: 'a', title: 'כדור', time: '21:00', days: [0, 2], on: true }, { id: 'b', title: 'מים', time: '11:00', days: [0], on: false });
+  let r = rmap(p, SUN);
+  assert.strictEqual(r['meal:lunch'].at, '13:00');
+  assert.ok(!r['meal:snack1'] && !r.workout && !r['c:b']);
+  assert.strictEqual(r.sleep.at, '23:00');
+  assert.deepStrictEqual([r['c:a'].at, r['c:a'].text], ['21:00', 'כדור ב-21:00']);
+  assert.ok(!rmap(p, MON)['c:a'], 'only on its days');
+  rem.meals.on = false;
+  assert.ok(!Object.keys(rmap(p, SUN)).some(k => /^meal:/.test(k)));
+  rem.measure.dow = 6; rem.measure.time = '08:15';
+  assert.strictEqual(rmap(p, SAT).measure.at, '08:15');
+  assert.ok(!rmap(p, FRI).measure);
+});
+
+test('reminders: on a work day the times move with the shift, and the workout reminder moves with the workout', () => {
+  const p = eli();                            // עובד א׳–ה׳, 06:00–18:00
+  let r = rmap(p, SUN);
+  const slots = slotMap(p, SUN);
+  ['breakfast', 'lunch', 'dinner'].forEach(id => assert.strictEqual(r['meal:' + id].time, slots[id].time));
+  assert.ok(/^בעבודה · /.test(r['meal:lunch'].note));
+  assert.ok(!r.workout, 'the workout left the long work day');
+  assert.strictEqual(rmap(p, FRI).workout.time, '18:00');
+  assert.deepStrictEqual([r.sleep.time, r.sleep.at], ['21:30', '21:00'], 'early night before a 06:00 start');
+  /* ערב לפני יום עבודה: מה מכינים */
+  assert.deepStrictEqual([r.pack.at, r.pack.text], ['20:00', 'מחר עובדים: מכינים אוכל לקחת']);
+  assert.ok(r.pack.note.split(', ').length >= 3);
+  assert.ok(!rmap(p, '2026-12-24').pack, 'Thursday evening: no work on Friday');
+  assert.ok(rmap(p, SAT).pack, 'Saturday evening: work on Sunday');
+  /* מי שעוד בעבודה ב-20:00 מקבלת את התזכורת אחרי המשמרת */
+  const s = sigalit(); s.days[SUN] = { work: { on: true } }; s.days[MON] = { work: { on: true } };
+  assert.strictEqual(rmap(s, SUN).pack.at, '21:30');
+});
+
+test('reminders: what is already done is not reminded', () => {
+  const p = profile();
+  p.days[SUN] = { meals: { lunch: { done: true } } };
+  logWorkout(p, SUN, 'A', 'db_bench', 6, [10, 10]);
+  const r = rmap(p, SUN);
+  assert.ok(r['meal:lunch'].done && r.workout.done && !r['meal:dinner'].done);
+  p.metrics.push({ date: FRI, waist: 97 });
+  assert.ok(rmap(p, FRI, { today: FRI }).measure.done);
+  assert.ok(!rmap(p, FRI, { today: FRI }).checkin.done, 'the week is waiting for its check-in');
+  p.checkins.push({ ws: SUN, date: FRI, changes: [] });
+  assert.ok(rmap(p, FRI, { today: FRI }).checkin.done);
+});
+
+test('reminders due: from the reminder time until 20 minutes after, once, and never when done', () => {
+  const p = profile(), fired = {};
+  const at = (hm) => L.remindersDue(p, SUN, L.toMin(hm), fired, 20).map(x => x.id);
+  assert.deepStrictEqual(at('07:19'), []);
+  assert.deepStrictEqual(at('07:20'), ['meal:breakfast']);
+  assert.deepStrictEqual(at('07:50'), ['meal:breakfast']);
+  assert.deepStrictEqual(at('07:51'), [], 'too late to be useful');
+  const due = L.remindersDue(p, SUN, L.toMin('13:25'), fired, 20);
+  assert.deepStrictEqual(due.map(x => x.key), [SUN + '|eli|meal:lunch']);
+  fired[due[0].key] = 1;
+  assert.deepStrictEqual(at('13:26'), [], 'shown once');
+  p.days[SUN] = { meals: { snack2: { done: true } } };
+  assert.deepStrictEqual(at('16:25'), []);
+  /* שעת שינה אחרי חצות שייכת ליום הקודם */
+  p.plan.wake = '08:30'; p.plan.sleepHours = 7;
+  const r = rmap(p, SUN);
+  assert.deepStrictEqual([r.sleep.min, r.sleep.time, r.sleep.at], [1530, '01:30', '01:00']);
+  assert.deepStrictEqual(L.remindersDue(p, MON, L.toMin('01:05'), {}, 20).map(x => x.key), [SUN + '|eli|sleep']);
+});
+
+test('calendar: the coming week, day by day, with the work days that were marked', () => {
+  const p = sigalit();                        // בלי ימי עבודה קבועים
+  p.days[TUE] = { work: { on: true } };       // יום שלישי: 07:30–21:00
+  const ev = L.calendarEvents(p, { range: 'week', from: SUN, nowMin: L.toMin('12:00') });
+  assert.ok(ev.every(e => e.days === null && e.count === 0));
+  assert.strictEqual(new Set(ev.map(e => e.uid)).size, ev.length, 'unique ids');
+  const day = (d) => ev.filter(e => e.date === d);
+  assert.ok(!day(SUN).some(e => e.min <= L.toMin('12:00')), 'what already passed today is left out');
+  assert.ok(day(SUN).some(e => e.uid === 'd-' + SUN + '-meal-lunch'));
+  const tue = slotMap(p, TUE), find = (d, id) => ev.filter(e => e.uid === 'd-' + d + '-' + id)[0];
+  assert.strictEqual(find(TUE, 'meal-breakfast').min, L.toMin(tue.breakfast.time));
+  assert.ok(find(TUE, 'meal-breakfast').min < find(MON, 'meal-breakfast').min, 'on the work day breakfast is before leaving home');
+  assert.ok(/^בעבודה · /.test(find(TUE, 'meal-lunch').note));
+  assert.ok(find(MON, 'pack'), 'packing reminder the evening before');
+  assert.ok(ev.every(e => e.date >= SUN && e.date <= L.addDays(SUN, 7)));
+});
+
+test('calendar: weekly events by the regular week, for a month or with no end', () => {
+  const p = eli();
+  p.days[MON] = { work: { on: false } };      // יום חופשי חד-פעמי לא משנה את השבוע הקבוע
+  const ev = L.calendarEvents(p, { range: 'month', from: SUN, nowMin: L.toMin('08:00') });
+  const by = {}; ev.forEach(e => { by[e.uid] = e; });
+  assert.strictEqual(Object.keys(by).length, ev.length, 'unique ids');
+  ev.forEach(e => {
+    assert.ok(e.days.indexOf(L.dow(e.date)) !== -1, e.uid + ' starts on one of its days');
+    assert.strictEqual(e.count, 4 * e.days.length);
+    assert.ok(e.date >= SUN && e.date <= L.addDays(SUN, 7));
+  });
+  /* שינה: מוקדם לפני יום עבודה, בשעה הרגילה לפני יום חופשי */
+  assert.deepStrictEqual(by['r-sleep-2130'].days, [0, 1, 2, 3, 6]);
+  assert.deepStrictEqual(by['r-sleep-2300'].days, [4, 5]);
+  assert.deepStrictEqual(by['r-workout-1800'].days, [5]);
+  assert.deepStrictEqual(by['r-pack-2000'].days, [0, 1, 2, 3, 6]);
+  assert.deepStrictEqual(by['r-measure-0730'].days, [5]);
+  /* מה שכבר עבר היום מתחיל בשבוע הבא */
+  const bf = ev.filter(e => /^r-meal-breakfast-/.test(e.uid) && e.days.indexOf(0) !== -1)[0];
+  assert.ok(bf.min <= L.toMin('08:00') && bf.date > SUN);
+  assert.strictEqual(by['r-meal-lunch-1330'].date, SUN);
+  assert.strictEqual(by['r-meal-lunch-1330'].note, 'המנה של היום מופיעה באפליקציה');
+  const always = L.calendarEvents(p, { range: 'always', from: SUN, nowMin: 0 });
+  assert.ok(always.length === ev.length && always.every(e => e.count === 0));
+  p.reminders.meals.on = false; p.reminders.sleep.on = false;
+  assert.ok(!L.calendarEvents(p, { range: 'month', from: SUN, nowMin: 0 }).some(e => /meal|sleep/.test(e.uid)));
+});
+
+test('calendar file: valid ics lines, folded by bytes, escaped, with an alarm per event', () => {
+  const p = eli();
+  p.reminders.custom.push({ id: 'a', title: 'כדור; אחרי האוכל, עם מים', time: '21:00', days: [0, 1, 2, 3, 4, 5, 6], on: true });
+  const ev = L.calendarEvents(p, { range: 'month', from: SUN, nowMin: 0 });
+  const text = L.ics(ev, { name: 'צעד צעד · אלי', pid: 'eli', stamp: '20261220T060000Z', seq: 2 });
+  assert.ok(/^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\n/.test(text) && /END:VCALENDAR\r\n$/.test(text));
+  assert.strictEqual(text.replace(/\r\n/g, '').indexOf('\n'), -1, 'CRLF only');
+  text.split('\r\n').forEach(l => assert.ok(Buffer.byteLength(l, 'utf8') <= 75, 'line too long: ' + l));
+  const lines = unfold(text), count = (re) => lines.filter(l => re.test(l)).length;
+  assert.strictEqual(count(/^BEGIN:VEVENT$/), ev.length);
+  assert.strictEqual(count(/^END:VEVENT$/), ev.length);
+  assert.strictEqual(count(/^BEGIN:VALARM$/), ev.length);
+  assert.strictEqual(count(/^UID:tz-eli-r-[a-z0-9-]+@tzaad-tzaad$/), ev.length);
+  assert.strictEqual(count(/^DTSTART:\d{8}T\d{6}$/), ev.length, 'floating local times');
+  assert.ok(lines.indexOf('SUMMARY:כדור\\; אחרי האוכל\\, עם מים') !== -1, 'text is escaped');
+  assert.ok(lines.indexOf('RRULE:FREQ=WEEKLY;COUNT=4;WKST=SU;BYDAY=FR') !== -1);
+  assert.ok(lines.indexOf('RRULE:FREQ=WEEKLY;COUNT=28;WKST=SU;BYDAY=SU,MO,TU,WE,TH,FR,SA') !== -1);
+  const i = lines.indexOf('UID:tz-eli-r-workout-1800@tzaad-tzaad'), block = lines.slice(i, lines.indexOf('END:VEVENT', i));
+  assert.ok(block.indexOf('DTSTART:20261225T180000') !== -1 && block.indexOf('DTEND:20261225T184000') !== -1);
+  assert.ok(block.indexOf('TRIGGER:-PT30M') !== -1 && block.indexOf('SEQUENCE:2') !== -1 && block.indexOf('SUMMARY:אימון כוח') !== -1);
+  assert.ok(lines.indexOf('TRIGGER:PT0M') !== -1, 'a reminder with no lead rings on time');
+  /* אירוע חד-פעמי שנגמר אחרי חצות */
+  const one = unfold(L.ics([{ uid: 'd-x', date: SUN, min: 1430, dur: 20, lead: 5, title: 'א', note: '', days: null, count: 0 }], { name: 'n', pid: 'eli', stamp: 's' }));
+  assert.ok(one.indexOf('DTEND:20261221T001000') !== -1 && !one.some(l => /^RRULE/.test(l)));
+});
+
+test('old saved data gets reminder settings when it loads', () => {
+  require('../js/store.js');
+  const S = globalThis.TZ.store, old = L.newState(SUN);
+  delete old.fired;
+  ['eli', 'sigalit'].forEach(id => { delete old.profiles[id].reminders; });
+  old.profiles.sigalit.reminders = { notify: true, meals: { on: false, lead: 5 }, custom: [{ id: 'a', title: 'x', time: '09:00', days: [1], on: true }] };
+  const st = S.migrate(JSON.parse(JSON.stringify(old)));
+  assert.deepStrictEqual(st.profiles.eli.reminders, L.newReminders());
+  assert.deepStrictEqual(st.fired, {});
+  const r = st.profiles.sigalit.reminders;
+  assert.deepStrictEqual([r.notify, r.meals.on, r.meals.lead, r.meals.off, r.walk.lead, r.custom.length], [true, false, 5, {}, 15, 1], 'what was saved is kept, the rest is filled in');
+  assert.ok(L.reminders(st.profiles.sigalit, SUN, { today: SUN }).length > 0);
+});
+
 console.log('\n' + passed + ' passed');

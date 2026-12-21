@@ -39,6 +39,7 @@
       if (U.page && (U.page.name === 'player' || U.page.name === 'timers')) T.keepAwake(true);
     });
     root.addEventListener('pagehide', S.flush);
+    TZ.remind.start();
 
     /* עבודה גם בלי אינטרנט, כשהאפליקציה מותקנת במסך הבית */
     try {

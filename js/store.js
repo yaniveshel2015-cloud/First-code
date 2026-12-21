@@ -22,7 +22,7 @@
   function migrate(st) {
     var fresh = L.newState(L.today());
     if (!st || typeof st !== 'object' || !st.profiles) return fresh;
-    fill(st, { v: 1, active: 'eli', device: 'both', welcomed: false, sound: true });
+    fill(st, { v: 1, active: 'eli', device: 'both', welcomed: false, sound: true, fired: {} });
     ['eli', 'sigalit'].forEach(function (id) {
       if (!st.profiles[id]) st.profiles[id] = fresh.profiles[id];
       else fill(st.profiles[id], fresh.profiles[id]);

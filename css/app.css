@@ -689,3 +689,42 @@ input:focus-visible, textarea:focus-visible { outline: none; border-color: var(-
 .key-now { background: var(--accent); }
 .key-start { background: var(--surface); border: 2px solid var(--ink-3); }
 .key-zone { border-radius: 3px; width: 16px; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+
+/* ---------- תזכורות ---------- */
+.link-ic { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap; flex: none; align-self: center; }
+.link-ic .ic { width: 20px; height: 20px; }
+.rm-list { display: flex; flex-direction: column; }
+.rm-row { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 6px 0; }
+.rm-row:first-child { border-top: 0; }
+.rm-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; text-align: start; }
+.rm-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.rm-ic .ic { width: 22px; height: 22px; }
+.rm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rm-text b { font-size: 17.5px; font-weight: 600; }
+.rm-text small { font-size: 15px; color: var(--ink-3); line-height: 1.35; }
+.rm-text u { color: var(--accent); font-weight: 600; text-underline-offset: 3px; white-space: nowrap; }
+.rm-row.is-off .rm-ic { background: var(--surface-2); color: var(--ink-3); }
+.rm-row.is-off .rm-text b { color: var(--ink-2); }
+.rm-switch { flex: none; position: relative; }
+.rm-today li.is-past b { color: var(--ink-3); font-weight: 500; }
+.how { list-style: decimal; padding-inline-start: 24px; display: flex; flex-direction: column; gap: 8px; font-size: 16px; color: var(--ink-2); }
+
+/* התזכורת עצמה: כרטיס כהה מתחת לסרגל העליון, מעל כל מסך */
+.remind {
+  position: fixed; z-index: 70; top: calc(66px + env(safe-area-inset-top)); inset-inline: 10px; margin: 0 auto; max-width: 540px;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.remind-card {
+  pointer-events: auto; display: flex; align-items: center; gap: 2px; padding: 6px;
+  background: var(--ink); color: var(--surface); border-radius: 16px; box-shadow: 0 8px 24px rgba(10, 18, 25, .3);
+}
+.remind-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px 8px; text-align: start; }
+.remind-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.remind-ic .ic { width: 22px; height: 22px; }
+.remind-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.remind-text b { font-size: 17.5px; font-weight: 700; line-height: 1.3; }
+.remind-text small { font-size: 15px; line-height: 1.35; opacity: .86; }
+.remind-card :focus-visible { outline-color: var(--surface); }
+@media (max-width: 359px) {
+  .rm-ic { display: none; }
+}

@@ -28,11 +28,7 @@
   }
   U.weekStrip = weekStrip;
 
-  function estimateMin(plan, list) {
-    var sec = D.WARMUP.sec + D.COOLDOWN.sec;
-    sec += list.length * (plan.sets * (45 + plan.restSec) + 45);
-    return Math.max(15, Math.round(sec / 60 / 5) * 5);
-  }
+  var estimateMin = L.estimateMin;
   U.estimateMin = estimateMin;
 
   function targetText(p, id) {
@@ -197,10 +193,19 @@
       <button type="button" class="btn btn-main" data-act="workout-start">להתאמן היום</button>
     </section>` : ''}
 
+    ${p.setupDone && !(p.reminders && p.reminders.seen) ? html`<section class="callout callout-soft">
+      <div><h2>רוצים תזכורות?</h2><p>ארוחות, אימון, הליכה ושינה: ביומן של הטלפון, או כהתראה מהאפליקציה.</p></div>
+      <div class="row">
+        <button type="button" class="btn btn-main" data-act="reminders-open">${icon('bell')}<span>להגדיר תזכורות</span></button>
+        <button type="button" class="btn btn-ghost" data-act="reminders-later">לא עכשיו</button>
+      </div>
+    </section>` : ''}
+
     ${workCard(p, today)}
 
     <section class="block">
-      <div class="block-head"><h2>המשימות של היום</h2></div>
+      <div class="block-head"><h2>המשימות של היום</h2>
+        <button type="button" class="link link-ic" data-act="reminders-open">${icon('bell')}<span>תזכורות</span></button></div>
       <ul class="tasks">${rows}</ul>
     </section>
 

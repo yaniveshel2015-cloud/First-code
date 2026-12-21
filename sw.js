@@ -1,10 +1,10 @@
 /* צעד צעד — עבודה לא מקוונת. מעלים את VERSION בכל עדכון של האפליקציה. */
-const VERSION = 'tzaad-v3';
+const VERSION = 'tzaad-v4';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'css/fonts.css', 'css/app.css',
   'js/data.js', 'js/logic.js', 'js/store.js', 'js/timer.js', 'js/ui.js',
-  'js/views.js', 'js/sheets.js', 'js/player.js', 'js/pages.js', 'js/app.js',
+  'js/views.js', 'js/sheets.js', 'js/player.js', 'js/pages.js', 'js/remind.js', 'js/app.js',
   'fonts/karantina-700-hebrew.woff2', 'fonts/karantina-700-latin.woff2',
   'fonts/ibm-plex-sans-hebrew-400-hebrew.woff2', 'fonts/ibm-plex-sans-hebrew-400-latin.woff2',
   'fonts/ibm-plex-sans-hebrew-500-hebrew.woff2', 'fonts/ibm-plex-sans-hebrew-500-latin.woff2',
@@ -39,5 +39,18 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html')))
+  );
+});
+
+/* לחיצה על תזכורת: חוזרים לאפליקציה הפתוחה, או פותחים אותה, במסך המתאים */
+self.addEventListener('notificationclick', (event) => {
+  const tab = (event.notification.data && event.notification.data.tab) || 'today';
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => new URL(c.url).origin === self.location.origin);
+      if (open) { open.postMessage({ type: 'tz-remind', tab: tab }); return open.focus(); }
+      return self.clients.openWindow('./#' + tab);
+    })
   );
 });

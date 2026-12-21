@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>צעד צעד</title>
-<meta name="claude:search" content="A Hebrew fitness and nutrition tracker for two people, אלי and סיגלית, each with a personal page in their own color. They follow a gradual strength-training plan with guided timers, a daily menu with meal times, water and sleep goals, and body measurements with a trend chart. A weekly check-in asks what worked and adjusts the plan. Also known as: workout log, habit tracker, מעקב כושר ותזונה.">
+<meta name="claude:search" content="A Hebrew fitness and nutrition tracker for two people, אלי and סיגלית, each with a personal page in their own color. They follow a gradual strength-training plan with guided timers, a daily menu with meal times, water and sleep goals, and body measurements with a trend chart. Editable reminders for meals, workouts, walks and bedtime can be added to the phone calendar. A weekly check-in asks what worked and adjusts the plan. Also known as: workout log, habit tracker, מעקב כושר ותזונה.">
 <meta name="description" content="כושר ותזונה, בהדרגה: תוכנית אימונים עם טיימרים, תפריט יומי, שינה, מדדים וסיכום שבועי שמתאים את התוכנית.">
 <meta name="theme-color" content="#0B7A75">
 <meta name="mobile-web-app-capable" content="yes">
@@ -29,6 +29,7 @@
 </div>
 <div id="page" class="page" hidden></div>
 <div id="sheet" class="sheet" hidden></div>
+<div id="remind" class="remind" role="region" aria-label="תזכורות" aria-live="polite" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:24px;font-size:18px">כדי להשתמש באפליקציה צריך להפעיל JavaScript בדפדפן.</p></noscript>
 <script src="js/data.js"></script>
@@ -40,6 +41,7 @@
 <script src="js/sheets.js"></script>
 <script src="js/player.js"></script>
 <script src="js/pages.js"></script>
+<script src="js/remind.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

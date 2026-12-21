@@ -74,6 +74,9 @@
           <h3 class="sub">ומה עם העבודה בשבוע הבא?</h3>
           <p class="muted">מסמנים באילו ימים עובדים ובאילו שעות, והתוכנית של כל יום מסתדרת סביב זה.</p>
           <button type="button" class="btn btn-ghost" data-act="weekplan-open"${L.dow(today) >= 5 ? U.raw(' data-next') : ''}>${icon('work')}<span>לסמן ימי עבודה</span></button>
+          <h3 class="sub">תזכורות לשבוע החדש</h3>
+          <p class="muted">אחרי שהתוכנית התעדכנה וימי העבודה סומנו, אפשר להוסיף את התזכורות ליומן של הטלפון.</p>
+          <button type="button" class="btn btn-ghost" data-act="cal-open">${icon('bell')}<span>תזכורות ליומן</span></button>
         </div>
         <footer class="pg-foot"><button type="button" class="btn btn-main btn-xl" data-act="checkin-close">מעולה, ממשיכים</button></footer>
       </div>`;
@@ -220,6 +223,11 @@
           <button type="button" class="btn btn-ghost" data-act="weekplan-open">${icon('work')}<span>לסמן את ימי העבודה של השבוע</span></button>
         </section>
 
+        <section class="set" id="sec-remind"><h2>תזכורות</h2>
+          <p class="muted">ארוחות, אימון, הליכה, שינה ותזכורות משלך: ביומן של הטלפון, או כהתראה מהאפליקציה.</p>
+          <button type="button" class="btn btn-ghost" data-act="reminders-open">${icon('bell')}<span>לעריכת התזכורות</span></button>
+        </section>
+
         <section class="set" id="sec-train"><h2>אימוני כוח</h2>
           <div class="field"><span>ימי אימון</span>${setDays('strengthDays', plan.strengthDays)}
             <small>${plan.strengthDays.length === 1 ? 'אימון אחד בשבוע.' : plan.strengthDays.length + ' אימונים בשבוע.'} עדיף יום מנוחה בין אימון לאימון.</small></div>
@@ -271,13 +279,13 @@
 
         <section class="set" id="sec-device"><h2>המכשיר הזה</h2>
           <div class="field"><span>מי משתמש במכשיר</span>${setChips('device', [['both', 'שנינו'], ['eli', 'רק ' + st.profiles.eli.name], ['sigalit', 'רק ' + st.profiles.sigalit.name]], st.device)}</div>
-          ${toggle('sound', st.sound, 'צלילים בטיימרים', 'צפצוף בסוף מנוחה ובסוף תרגיל.')}
+          ${toggle('sound', st.sound, 'צלילים', 'צפצוף בסוף מנוחה ובסוף תרגיל, וצליל קצר בתזכורות.')}
         </section>
 
         <section class="set" id="sec-backup"><h2>גיבוי ושחזור</h2>
           <p class="muted">הנתונים שמורים רק במכשיר הזה. גיבוי מאפשר להעביר אותם לטלפון אחר, או לשמור עותק ליתר ביטחון.</p>
           <div class="row">
-            ${window.claude ? '' : html`<button type="button" class="btn btn-ghost" data-act="backup-download">${icon('download')}<span>להוריד קובץ גיבוי</span></button>`}
+            ${U.canSave() ? html`<button type="button" class="btn btn-ghost" data-act="backup-download">${icon('download')}<span>להוריד קובץ גיבוי</span></button>` : ''}
             <button type="button" class="btn btn-ghost" data-act="backup-copy">${icon('copy')}<span>להעתיק את הגיבוי</span></button>
           </div>
           <details class="more"><summary>שחזור מגיבוי</summary>
@@ -384,14 +392,10 @@
 
   /* ---------- גיבוי ---------- */
   U.actions['backup-download'] = function () {
-    try {
-      var blob = new Blob([S.exportText()], { type: 'application/json' }), a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'tzaad-tzaad-' + L.today() + '.json';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-      U.toast('קובץ הגיבוי ירד. אם לא, משתמשים ב״להעתיק את הגיבוי״.');
-    } catch (e) { U.toast('ההורדה לא הצליחה. משתמשים ב״להעתיק את הגיבוי״.'); }
+    U.saveFile('tzaad-tzaad-' + L.today() + '.json', S.exportText(), 'application/json').then(function (res) {
+      if (res === 'saved') U.toast('קובץ הגיבוי ירד. אם לא, משתמשים ב״להעתיק את הגיבוי״.');
+      else if (res !== 'declined') U.toast('ההורדה לא הצליחה. משתמשים ב״להעתיק את הגיבוי״.');
+    });
   };
   U.actions['backup-copy'] = function () {
     var text = S.exportText();
