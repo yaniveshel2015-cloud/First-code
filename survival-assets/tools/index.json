@@ -594,6 +594,654 @@
   "h": 600
  },
  {
+  "file": "06-characters-teen/01-orange-tom/00-standing.png",
+  "he": "טום (שבט כתום) – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/01-wave.png",
+  "he": "טום (שבט כתום) – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/02-celebrate.png",
+  "he": "טום (שבט כתום) – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/03-shocked.png",
+  "he": "טום (שבט כתום) – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/04-angry.png",
+  "he": "טום (שבט כתום) – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/05-sad.png",
+  "he": "טום (שבט כתום) – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/06-thinking.png",
+  "he": "טום (שבט כתום) – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/07-scheming.png",
+  "he": "טום (שבט כתום) – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/08-presenting.png",
+  "he": "טום (שבט כתום) – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/09-torch.png",
+  "he": "טום (שבט כתום) – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/01-orange-tom/10-confident.png",
+  "he": "טום (שבט כתום) – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/01-orange-tom.png",
+  "he": "טום (שבט כתום) – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/00-standing.png",
+  "he": "מאיה (שבט כחול) – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/01-wave.png",
+  "he": "מאיה (שבט כחול) – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/02-celebrate.png",
+  "he": "מאיה (שבט כחול) – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/03-shocked.png",
+  "he": "מאיה (שבט כחול) – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/04-angry.png",
+  "he": "מאיה (שבט כחול) – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/05-sad.png",
+  "he": "מאיה (שבט כחול) – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/06-thinking.png",
+  "he": "מאיה (שבט כחול) – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/07-scheming.png",
+  "he": "מאיה (שבט כחול) – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/08-presenting.png",
+  "he": "מאיה (שבט כחול) – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/09-torch.png",
+  "he": "מאיה (שבט כחול) – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/02-blue-maya/10-confident.png",
+  "he": "מאיה (שבט כחול) – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/02-blue-maya.png",
+  "he": "מאיה (שבט כחול) – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/00-standing.png",
+  "he": "דן (שבט כחול) – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/01-wave.png",
+  "he": "דן (שבט כחול) – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/02-celebrate.png",
+  "he": "דן (שבט כחול) – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/03-shocked.png",
+  "he": "דן (שבט כחול) – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/04-angry.png",
+  "he": "דן (שבט כחול) – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/05-sad.png",
+  "he": "דן (שבט כחול) – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/06-thinking.png",
+  "he": "דן (שבט כחול) – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/07-scheming.png",
+  "he": "דן (שבט כחול) – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/08-presenting.png",
+  "he": "דן (שבט כחול) – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/09-torch.png",
+  "he": "דן (שבט כחול) – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/03-blue-dan/10-confident.png",
+  "he": "דן (שבט כחול) – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/03-blue-dan.png",
+  "he": "דן (שבט כחול) – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/00-standing.png",
+  "he": "נועה (שבט כתום) – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/01-wave.png",
+  "he": "נועה (שבט כתום) – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/02-celebrate.png",
+  "he": "נועה (שבט כתום) – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/03-shocked.png",
+  "he": "נועה (שבט כתום) – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/04-angry.png",
+  "he": "נועה (שבט כתום) – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/05-sad.png",
+  "he": "נועה (שבט כתום) – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/06-thinking.png",
+  "he": "נועה (שבט כתום) – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/07-scheming.png",
+  "he": "נועה (שבט כתום) – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/08-presenting.png",
+  "he": "נועה (שבט כתום) – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/09-torch.png",
+  "he": "נועה (שבט כתום) – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/04-orange-noa/10-confident.png",
+  "he": "נועה (שבט כתום) – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/04-orange-noa.png",
+  "he": "נועה (שבט כתום) – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/00-standing.png",
+  "he": "אורי (שבט כחול) – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/01-wave.png",
+  "he": "אורי (שבט כחול) – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/02-celebrate.png",
+  "he": "אורי (שבט כחול) – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/03-shocked.png",
+  "he": "אורי (שבט כחול) – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/04-angry.png",
+  "he": "אורי (שבט כחול) – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/05-sad.png",
+  "he": "אורי (שבט כחול) – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/06-thinking.png",
+  "he": "אורי (שבט כחול) – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/07-scheming.png",
+  "he": "אורי (שבט כחול) – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/08-presenting.png",
+  "he": "אורי (שבט כחול) – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/09-torch.png",
+  "he": "אורי (שבט כחול) – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/05-blue-ori/10-confident.png",
+  "he": "אורי (שבט כחול) – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/05-blue-ori.png",
+  "he": "אורי (שבט כחול) – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/00-standing.png",
+  "he": "שירה (שבט כתום) – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/01-wave.png",
+  "he": "שירה (שבט כתום) – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/02-celebrate.png",
+  "he": "שירה (שבט כתום) – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/03-shocked.png",
+  "he": "שירה (שבט כתום) – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/04-angry.png",
+  "he": "שירה (שבט כתום) – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/05-sad.png",
+  "he": "שירה (שבט כתום) – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/06-thinking.png",
+  "he": "שירה (שבט כתום) – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/07-scheming.png",
+  "he": "שירה (שבט כתום) – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/08-presenting.png",
+  "he": "שירה (שבט כתום) – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/09-torch.png",
+  "he": "שירה (שבט כתום) – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/06-orange-shira/10-confident.png",
+  "he": "שירה (שבט כתום) – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/06-orange-shira.png",
+  "he": "שירה (שבט כתום) – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/00-standing.png",
+  "he": "משה (שבט כתום) – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/01-wave.png",
+  "he": "משה (שבט כתום) – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/02-celebrate.png",
+  "he": "משה (שבט כתום) – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/03-shocked.png",
+  "he": "משה (שבט כתום) – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/04-angry.png",
+  "he": "משה (שבט כתום) – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/05-sad.png",
+  "he": "משה (שבט כתום) – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/06-thinking.png",
+  "he": "משה (שבט כתום) – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/07-scheming.png",
+  "he": "משה (שבט כתום) – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/08-presenting.png",
+  "he": "משה (שבט כתום) – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/09-torch.png",
+  "he": "משה (שבט כתום) – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/07-orange-moshe/10-confident.png",
+  "he": "משה (שבט כתום) – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/07-orange-moshe.png",
+  "he": "משה (שבט כתום) – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/00-standing.png",
+  "he": "לאה (שבט כחול) – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/01-wave.png",
+  "he": "לאה (שבט כחול) – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/02-celebrate.png",
+  "he": "לאה (שבט כחול) – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/03-shocked.png",
+  "he": "לאה (שבט כחול) – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/04-angry.png",
+  "he": "לאה (שבט כחול) – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/05-sad.png",
+  "he": "לאה (שבט כחול) – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/06-thinking.png",
+  "he": "לאה (שבט כחול) – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/07-scheming.png",
+  "he": "לאה (שבט כחול) – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/08-presenting.png",
+  "he": "לאה (שבט כחול) – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/09-torch.png",
+  "he": "לאה (שבט כחול) – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/08-blue-lea/10-confident.png",
+  "he": "לאה (שבט כחול) – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/08-blue-lea.png",
+  "he": "לאה (שבט כחול) – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
+  "file": "06-characters-teen/09-host/00-standing.png",
+  "he": "המנחה – עומד/ת ומחייך/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/01-wave.png",
+  "he": "המנחה – מנופף/ת לשלום (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/02-celebrate.png",
+  "he": "המנחה – חוגג/ת ניצחון (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/03-shocked.png",
+  "he": "המנחה – בהלם (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/04-angry.png",
+  "he": "המנחה – כועס/ת ונחוש/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/05-sad.png",
+  "he": "המנחה – עצוב/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/06-thinking.png",
+  "he": "המנחה – חושב/ת (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/07-scheming.png",
+  "he": "המנחה – זומם/ת תוכנית (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/08-presenting.png",
+  "he": "המנחה – מצביע/ה ומציג/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/09-torch.png",
+  "he": "המנחה – מחזיק/ה לפיד (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/09-host/10-confident.png",
+  "he": "המנחה – ידיים שלובות, בטוח/ה בעצמו/ה (סגנון בוגר)",
+  "w": 900,
+  "h": 1350
+ },
+ {
+  "file": "06-characters-teen/avatars/09-host.png",
+  "he": "המנחה – תמונת פרופיל עגולה (סגנון בוגר)",
+  "w": 600,
+  "h": 600
+ },
+ {
   "file": "02-backgrounds/01-beach-day.png",
   "he": "חוף טרופי ביום",
   "w": 1920,

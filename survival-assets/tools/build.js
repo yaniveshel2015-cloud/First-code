@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
-const modules = ['characters', 'backgrounds', 'bubbles', 'props', 'frames'].filter((m) => fs.existsSync(path.join(__dirname, m + '.js')));
+const modules = ['characters', 'characters2', 'backgrounds', 'bubbles', 'props', 'frames'].filter((m) => fs.existsSync(path.join(__dirname, m + '.js')));
 (async () => {
   const filter = process.argv[2] || '';
   const assets = modules.flatMap((m) => require('./' + m)()).filter((a) => (a.dir + '/' + a.name).includes(filter));

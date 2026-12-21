@@ -11,26 +11,31 @@ const attrs = (o) => Object.entries(o)
   .map(([k, v]) => `${k}="${v}"`).join(' ');
 const tag = (t, a, inner) => inner === undefined ? `<${t} ${attrs(a)}/>` : `<${t} ${attrs(a)}>${inner}</${t}>`;
 
+// Stroke multipliers: lets a caller draw inside a scaled <g> and still end up with normal outline widths.
+let SM = 1, LM = 1;
+const setMul = (outline = 1, line = 1) => { SM = outline; LM = line; };
+const mul = (v, m) => (m === 1 ? v : +(v * m).toFixed(2)); // untouched when no multiplier is active
 const base = (o) => {
   const { sw = SW, stroke = OL, ...rest } = o;
-  return { stroke: stroke, 'stroke-width': stroke === 'none' ? undefined : sw, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...rest };
+  return { stroke: stroke, 'stroke-width': stroke === 'none' ? undefined : mul(sw, SM), 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...rest };
 };
 const P = (d, fill, o = {}) => tag('path', { d, fill, ...base(o) });
 const C = (cx, cy, r, fill, o = {}) => tag('circle', { cx, cy, r, fill, ...base(o) });
 const E = (cx, cy, rx, ry, fill, o = {}) => tag('ellipse', { cx, cy, rx, ry, fill, ...base(o) });
 const R = (x, y, w, h, rx, fill, o = {}) => tag('rect', { x, y, width: w, height: h, rx, fill, ...base(o) });
-const L = (d, stroke, w, o = {}) => tag('path', { d, fill: 'none', stroke, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...o });
+const L = (d, stroke, w, o = {}) => tag('path', { d, fill: 'none', stroke, 'stroke-width': mul(w, LM), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...o });
+const rawL = (d, stroke, w, cap) => tag('path', { d, fill: 'none', stroke, 'stroke-width': w, 'stroke-linecap': cap, 'stroke-linejoin': 'round' });
 const G = (inner, o = {}) => tag('g', o, inner);
 
 // A thick stroked path with a cartoon outline (limbs, poles, ropes...)
 const limb = (d, color, w, o = {}) => {
-  const ol = o.ol ?? OL, sw = o.sw ?? SW, cap = o.cap ?? 'round';
-  return L(d, ol, w + 2 * sw, { 'stroke-linecap': cap }) + L(d, color, w, { 'stroke-linecap': cap });
+  const ol = o.ol ?? OL, sw = mul(o.sw ?? SW, SM), cap = o.cap ?? 'round';
+  return rawL(d, ol, w + 2 * sw, cap) + rawL(d, color, w, cap);
 };
 
 // Several circles merged into one outlined blob (clouds, curls, bushes)
 const blob = (circles, fill, o = {}) => {
-  const sw = o.sw ?? SW, ol = o.ol ?? OL;
+  const sw = mul(o.sw ?? SW, SM), ol = o.ol ?? OL;
   return circles.map(([x, y, r]) => C(x, y, r + sw / 2, ol, { stroke: 'none' })).join('') +
     circles.map(([x, y, r]) => C(x, y, r - sw / 2, fill, { stroke: 'none' })).join('');
 };
@@ -64,4 +69,4 @@ const qpt = (p0, p1, p2, t) => [
 // deterministic random
 const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-module.exports = { OL, SW, svgDoc, tag, P, C, E, R, L, G, limb, blob, shade, flame, star4, qpt, rng };
+module.exports = { OL, SW, svgDoc, tag, P, C, E, R, L, G, limb, blob, shade, flame, star4, qpt, rng, setMul };

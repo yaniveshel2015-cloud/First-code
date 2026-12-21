@@ -294,3 +294,4 @@ module.exports = () => {
   return out;
 };
 module.exports.CAST = CAST;
+module.exports.parts = { hair, mouth, BROWS, EXPR, hand, buffHead, buffNeck, hat, fx, VARIANTS, SKIN, HAIR, TRIBE };
