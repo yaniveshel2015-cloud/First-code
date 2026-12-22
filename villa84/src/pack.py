@@ -1,4 +1,4 @@
-"""Assemble the delivery folder: JPEG copies of the renders for the PDF, final PDF, CAD, IFC, 3D and program files, and a zip."""
+"""Assemble the delivery folder: JPEG copies of the renders for the PDF, final PDF, CAD, IFC, 3D, program and furniture files, and a zip."""
 import os
 import shutil
 import subprocess
@@ -25,7 +25,7 @@ subprocess.run(["node", os.path.join(HERE, "shoot.js"), os.path.join(HERE, "out"
 if os.path.isdir(DEL):
     shutil.rmtree(DEL)
 dirs = {k: os.path.join(DEL, k) for k in ("01-drawings-pdf", "01-drawings-pdf/png", "02-autocad-dxf", "03-revit", "04-3d", "04-3d/renders", "05-program",
-                                           "06-sketchup-living-room")}
+                                           "06-sketchup-living-room", "07-furniture-autocad", "07-furniture-autocad/png")}
 for d in dirs.values():
     os.makedirs(d, exist_ok=True)
 out = os.path.join(HERE, "out")
@@ -58,6 +58,18 @@ sk = os.path.join(out, "sk")
 for fn in sorted(os.listdir(sk)):
     if fn.startswith("living-room-furniture-dimensions") and fn.endswith((".pdf", ".png")):
         shutil.copy(os.path.join(sk, fn), dirs["06-sketchup-living-room"])
+furn = os.path.join(out, "furn")
+subprocess.run([PY, os.path.join(HERE, "furniture_dxf.py"), furn], check=True, cwd=HERE)
+subprocess.run([PY, os.path.join(HERE, "furniture_preview.py"), os.path.join(furn, "furniture-all-drawings.dxf"), os.path.join(furn, "_sheets.json"),
+                os.path.join(furn, "prev"), "150"], check=True, cwd=HERE)
+for fn in sorted(os.listdir(furn)):
+    if fn.endswith(".dxf"):
+        shutil.copy(os.path.join(furn, fn), dirs["07-furniture-autocad"])
+for fn in sorted(os.listdir(os.path.join(furn, "prev"))):
+    if fn.endswith(".pdf"):
+        shutil.copy(os.path.join(furn, "prev", fn), dirs["07-furniture-autocad"])
+    elif fn.endswith(".png"):
+        shutil.copy(os.path.join(furn, "prev", fn), dirs["07-furniture-autocad/png"])
 shutil.copy(os.path.join(HERE, "README-he.txt"), os.path.join(DEL, "README-he.txt"))
 
 zpath = os.path.join(SP, "villa84_deliver", "villa84-all-files.zip")
