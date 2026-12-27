@@ -10,7 +10,9 @@ built from the site photos, the carpenter's two sketches and the chosen finishes
 | Cabinet fronts | colour 042, stripe pattern 109 |
 | Cabinet body, frame, niche | wood veneer 34 |
 | Handles | "riding" edge pulls, rose gold 302 |
-| Window | frame recoloured to dark grey |
+| Windows | frames recoloured to dark grey; a second, narrow window next to the toilet |
+| Taps and shower set | rose gold |
+| Ceiling lights | short white surface-mounted cylinders |
 
 ## Layout
 
@@ -44,4 +46,5 @@ Open the walk-through with any static server: `cd viewer && python -m http.serve
 From the sketches: vanity 100 × 65 × 47 cm (drawers 30 + 35), cabinet above the cistern
 90 × 130 × 20 cm (30 cm open niche + 90 cm doors), cistern wall 120 cm high.
 Estimated from the photos: room ≈ 250 × 180 cm, height 250 cm, window ≈ 95 × 112 cm,
-corner shower 90 × 90 cm. All of these are constants at the top of `scripts/build_scene.py`.
+corner shower 90 × 90 cm. Assumed: the narrow window (40 × 112 cm) sits in the door wall,
+directly next to the cabinet, i.e. on the left when facing the toilet. All of these are constants at the top of `scripts/build_scene.py`.

@@ -32,6 +32,7 @@ CAB_H = 1.30                        # cabinet above the cistern: 130 = 30 niche 
 SH = 0.90                           # corner shower 90 x 90 (north-west corner)
 GLASS_H = 2.00
 WIN = dict(x0=1.00, x1=1.95, z0=1.00, z1=2.12, depth=0.13)     # window in the north wall
+SWIN = dict(x0=0.24, x1=0.64, z0=1.00, z1=2.12, depth=0.13)    # narrow window in the south wall, next to the cabinet
 NICHE = dict(x0=0.45, x1=0.75, z0=1.15, z1=1.60, depth=0.10)   # shower niche in the north wall
 DOOR = dict(x0=1.20, x1=2.00, z1=2.05)                          # entrance in the south wall
 VAN = dict(y0=0.79, y1=1.79, depth=0.47, z0=0.20, z1=0.85)      # vanity 100 x 47 x 65 (30 + 35 drawers)
@@ -120,6 +121,7 @@ M['ceiling'] = principled('ceiling_paint', color=srgb('#F4F2EE'), rough=0.9)
 M['wood'] = principled('veneer_34', tex='wood_34.jpg', rough=0.42, bump='wood_34_bump.png', bump_strength=0.12)
 M['front'] = principled('front_042', color=srgb('#C9C7BB'), rough=0.38)
 M['rose'] = principled('rose_gold', color=srgb('#CC9279'), rough=0.26, metal=1.0)
+M['tap'] = principled('rose_gold_polished', color=srgb('#CE957B'), rough=0.16, metal=1.0)   # taps + shower set
 M['chrome'] = principled('chrome', color=(0.88, 0.89, 0.90, 1), rough=0.07, metal=1.0)
 M['steel'] = principled('brushed_steel', color=(0.62, 0.63, 0.64, 1), rough=0.32, metal=1.0)
 M['ceramic'] = principled('ceramic_white', color=srgb('#F3F2EE'), rough=0.08, coat=0.6)
@@ -133,6 +135,7 @@ M['door'] = principled('door_white', color=srgb('#EFEDE8'), rough=0.45)
 M['led'] = principled('led_warm', color=(0, 0, 0, 1), emission=(1.0, 0.78, 0.55, 1), emission_strength=4.5)
 M['spot'] = principled('spot_light', color=(0, 0, 0, 1), emission=(1.0, 0.92, 0.80, 1), emission_strength=9.0)
 M['white_plastic'] = principled('white_plastic', color=srgb('#F2F2F0'), rough=0.3)
+M['spot_body'] = principled('spot_body_white', color=srgb('#F4F4F2'), rough=0.5)
 M['rubber'] = principled('dark_rubber', color=srgb('#202224'), rough=0.6)
 M['towel_white'] = principled('towel_white', color=srgb('#EEEAE2'), rough=1.0, sheen=0.6)
 M['towel_sage'] = principled('towel_sage', color=srgb('#A9AE98'), rough=1.0, sheen=0.6)
@@ -217,6 +220,30 @@ def ellipsoid(name, c, r, mat, segs=24):
     bm.normal_update()
     box_uv(bm)
     return finish(name, bm, mat, smooth=True)
+
+
+def lathe(name, centre, profile, mat, segs=40):
+    """Surface of revolution around the vertical axis through centre = (x, y); profile = [(radius, z), ...]."""
+    bm = bmesh.new()
+    rings = []
+    for r, z in profile:
+        if r < 1e-9:
+            rings.append([bm.verts.new((centre[0], centre[1], z))])
+        else:
+            rings.append([bm.verts.new((centre[0] + r * math.cos(2 * math.pi * i / segs),
+                                        centre[1] + r * math.sin(2 * math.pi * i / segs), z)) for i in range(segs)])
+    for a, b in zip(rings[:-1], rings[1:]):
+        for i in range(segs):
+            j = (i + 1) % segs
+            if len(a) == 1:
+                bm.faces.new([a[0], b[i], b[j]])
+            elif len(b) == 1:
+                bm.faces.new([a[i], a[j], b[0]])
+            else:
+                bm.faces.new([a[i], a[j], b[j], b[i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    box_uv(bm)
+    return finish(name, bm, mat, smooth=True, sharp_angle=40)
 
 
 def quad_plane(name, pts, mat, uvs=None, normal=None):
@@ -388,7 +415,8 @@ def build_shell():
          lambda u, z: ((u - 0.6) / T + 0.5, z / T + 0.25))
     wall('wall_south', (0, 0, 0), (1, 0, 0), (0, 1, 0), (0, W), (0, H),
          lambda u, z: ((u - 0.65) / T + 0.5, z / T + 0.75),
-         holes=[(DOOR['x0'], DOOR['x1'], 0.0, DOOR['z1'], 0.10, False)])
+         holes=[(SWIN['x0'], SWIN['x1'], SWIN['z0'], SWIN['z1'], SWIN['depth'], False),
+                (DOOR['x0'], DOOR['x1'], 0.0, DOOR['z1'], 0.10, False)])
     # Geberit box (tiled): front and the side that faces the shower
     wall('box_front', (BOX_D, 0, 0), (0, 1, 0), (1, 0, 0), (0, BOX_W), (0, BOX_H),
          lambda u, z: ((u + 0.15) / T + 0.5, z / T + 0.25))
@@ -396,34 +424,42 @@ def build_shell():
          lambda u, z: ((u + 0.35) / T, z / T + 0.5))
 
 
-def build_window():
-    x0, x1, z0, z1 = WIN['x0'], WIN['x1'], WIN['z0'], WIN['z1']
-    yf = D + 0.055                     # frame front face (set back in the reveal)
+def build_window(name, win, wall_y, out, split=0.5):
+    """Dark grey window with two sashes and frosted glass, set back in its reveal.
+    wall_y = y of the wall face, out = +1 if the outside is towards +y (north wall), -1 for the south wall."""
+    x0, x1, z0, z1 = win['x0'], win['x1'], win['z0'], win['z1']
     fr = 0.045
-    parts = []
-    parts.append(box('wf_l', (x0, yf, z0), (x0 + fr, yf + 0.07, z1), M['frame'], bevel=0.002))
-    parts.append(box('wf_r', (x1 - fr, yf, z0), (x1, yf + 0.07, z1), M['frame'], bevel=0.002))
-    parts.append(box('wf_b', (x0 + fr, yf, z0), (x1 - fr, yf + 0.07, z0 + fr), M['frame'], bevel=0.002))
-    parts.append(box('wf_t', (x0 + fr, yf, z1 - fr), (x1 - fr, yf + 0.07, z1), M['frame'], bevel=0.002))
-    zm = (z0 + z1) / 2
+
+    def fbox(nm, xa, xb, da, db, za, zb, bevel):           # da / db = depth behind the wall face
+        ya, yb = sorted((wall_y + out * da, wall_y + out * db))
+        return box(nm, (xa, ya, za), (xb, yb, zb), M['frame'], bevel=bevel)
+
+    df = 0.055                         # frame front face (set back in the reveal)
+    parts = [fbox('wf_l', x0, x0 + fr, df, df + 0.07, z0, z1, 0.002),
+             fbox('wf_r', x1 - fr, x1, df, df + 0.07, z0, z1, 0.002),
+             fbox('wf_b', x0 + fr, x1 - fr, df, df + 0.07, z0, z0 + fr, 0.002),
+             fbox('wf_t', x0 + fr, x1 - fr, df, df + 0.07, z1 - fr, z1, 0.002)]
+    zm = z0 + (z1 - z0) * split
     sa = 0.038
-    for k, (za, zb, yo) in enumerate(((z0 + fr, zm + 0.02, 0.008), (zm - 0.02, z1 - fr, 0.032))):
+    for k, (za, zb, do) in enumerate(((z0 + fr, zm + 0.02, 0.008), (zm - 0.02, z1 - fr, 0.032))):
         xa, xb = x0 + fr, x1 - fr
-        ya, yb = yf + yo, yf + yo + 0.024
-        parts.append(box(f'ws{k}_l', (xa, ya, za), (xa + sa, yb, zb), M['frame'], bevel=0.0015))
-        parts.append(box(f'ws{k}_r', (xb - sa, ya, za), (xb, yb, zb), M['frame'], bevel=0.0015))
-        parts.append(box(f'ws{k}_b', (xa + sa, ya, za), (xb - sa, yb, za + sa), M['frame'], bevel=0.0015))
-        parts.append(box(f'ws{k}_t', (xa + sa, ya, zb - sa), (xb - sa, yb, zb), M['frame'], bevel=0.0015))
-        quad_plane(f'window_glass_{k}', [(xa + sa, ya + 0.012, za + sa), (xb - sa, ya + 0.012, za + sa),
-                                          (xb - sa, ya + 0.012, zb - sa), (xa + sa, ya + 0.012, zb - sa)],
-                   M['winglass'], normal=(0, -1, 0))
+        da, db = df + do, df + do + 0.024
+        parts.append(fbox(f'ws{k}_l', xa, xa + sa, da, db, za, zb, 0.0015))
+        parts.append(fbox(f'ws{k}_r', xb - sa, xb, da, db, za, zb, 0.0015))
+        parts.append(fbox(f'ws{k}_b', xa + sa, xb - sa, da, db, za, za + sa, 0.0015))
+        parts.append(fbox(f'ws{k}_t', xa + sa, xb - sa, da, db, zb - sa, zb, 0.0015))
+        yg = wall_y + out * (da + 0.012)
+        quad_plane(f'{name}_glass_{k}', [(xa + sa, yg, za + sa), (xb - sa, yg, za + sa),
+                                         (xb - sa, yg, zb - sa), (xa + sa, yg, zb - sa)],
+                   M['winglass'], normal=(0, -out, 0))
     # latch on the lower sash
-    parts.append(box('w_latch', ((x0 + x1) / 2 - 0.05, yf - 0.004, zm - 0.012), ((x0 + x1) / 2 + 0.05, yf + 0.012, zm + 0.012),
-                     M['frame'], bevel=0.003))
-    join(parts, 'window_frame')
+    lw = min(0.05, (x1 - x0) * 0.16)
+    parts.append(fbox('w_latch', (x0 + x1) / 2 - lw, (x0 + x1) / 2 + lw, df - 0.004, df + 0.012, zm - 0.012, zm + 0.012, 0.003))
+    join(parts, f'{name}_frame')
     # blocker behind the window so no stray light enters
-    quad_plane('window_back', [(x0, D + 0.13, z0), (x1, D + 0.13, z0), (x1, D + 0.13, z1), (x0, D + 0.13, z1)],
-               M['winglass'], normal=(0, -1, 0))
+    yb = wall_y + out * win['depth']
+    quad_plane(f'{name}_back', [(x0, yb, z0), (x1, yb, z0), (x1, yb, z1), (x0, yb, z1)],
+               M['winglass'], normal=(0, -out, 0))
 
 
 def build_door():
@@ -568,22 +604,22 @@ def build_shower():
 
     # fittings on the west wall, centred on the shower
     yc = SH + (D - SH) / 2
-    parts = [box('mix_plate', (0, yc - 0.07, 1.02), (0.008, yc + 0.07, 1.22), M['chrome'], bevel=0.004),
-             cyl('mix_knob', (0.008, yc, 1.16), (0.05, yc, 1.16), 0.026, M['chrome']),
-             cyl('mix_lever', (0.04, yc, 1.16), (0.04, yc, 1.215), 0.006, M['chrome']),
-             cyl('mix_div', (0.008, yc, 1.065), (0.036, yc, 1.065), 0.016, M['chrome'])]
+    parts = [box('mix_plate', (0, yc - 0.07, 1.02), (0.008, yc + 0.07, 1.22), M['tap'], bevel=0.004),
+             cyl('mix_knob', (0.008, yc, 1.16), (0.05, yc, 1.16), 0.026, M['tap']),
+             cyl('mix_lever', (0.04, yc, 1.16), (0.04, yc, 1.215), 0.006, M['tap']),
+             cyl('mix_div', (0.008, yc, 1.065), (0.036, yc, 1.065), 0.016, M['tap'])]
     # rain head on a wall arm
-    parts += [cyl('rain_rose', (0, yc, 2.14), (0.012, yc, 2.14), 0.03, M['chrome']),
-              cyl('rain_arm', (0, yc, 2.14), (0.40, yc, 2.14), 0.011, M['chrome']),
-              cyl('rain_drop', (0.40, yc, 2.151), (0.40, yc, 2.095), 0.011, M['chrome']),
-              cyl('rain_head', (0.40, yc, 2.095), (0.40, yc, 2.083), 0.125, M['chrome'], segs=48)]
+    parts += [cyl('rain_rose', (0, yc, 2.14), (0.012, yc, 2.14), 0.03, M['tap']),
+              cyl('rain_arm', (0, yc, 2.14), (0.40, yc, 2.14), 0.011, M['tap']),
+              cyl('rain_drop', (0.40, yc, 2.151), (0.40, yc, 2.095), 0.011, M['tap']),
+              cyl('rain_head', (0.40, yc, 2.095), (0.40, yc, 2.083), 0.125, M['tap'], segs=48)]
     # hand shower: outlet elbow + holder + hose
     yh2 = yc + 0.27
-    parts += [cyl('hs_rose', (0, yh2, 1.02), (0.012, yh2, 1.02), 0.026, M['chrome']),
-              cyl('hs_elbow', (0, yh2, 1.02), (0.035, yh2, 1.02), 0.011, M['chrome']),
-              cyl('hs_holder', (0, yh2, 1.42), (0.045, yh2, 1.42), 0.013, M['chrome']),
-              cyl('hs_handle', (0.05, yh2, 1.37), (0.075, yh2, 1.56), 0.011, M['chrome']),
-              cyl('hs_head', (0.072, yh2, 1.565), (0.105, yh2, 1.555), 0.04, M['chrome'])]
+    parts += [cyl('hs_rose', (0, yh2, 1.02), (0.012, yh2, 1.02), 0.026, M['tap']),
+              cyl('hs_elbow', (0, yh2, 1.02), (0.035, yh2, 1.02), 0.011, M['tap']),
+              cyl('hs_holder', (0, yh2, 1.42), (0.045, yh2, 1.42), 0.013, M['tap']),
+              cyl('hs_handle', (0.05, yh2, 1.37), (0.075, yh2, 1.56), 0.011, M['tap']),
+              cyl('hs_head', (0.072, yh2, 1.565), (0.105, yh2, 1.555), 0.04, M['tap'])]
     join(parts, 'shower_fittings')
     # hose
     cu = bpy.data.curves.new('hose', 'CURVE')
@@ -598,7 +634,7 @@ def build_shower():
         bp.handle_left_type = bp.handle_right_type = 'AUTO'
     ho = bpy.data.objects.new('shower_hose', cu)
     COL.objects.link(ho)
-    cu.materials.append(M['steel'])
+    cu.materials.append(M['tap'])
     # linear drain along the north wall
     box('shower_drain', (0.12, D - 0.11, 0.0), (0.78, D - 0.04, 0.003), M['steel'], bevel=0.0008)
     # bottles in the niche
@@ -664,16 +700,16 @@ def build_vanity():
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     box_uv(bm)
     finish('vanity_top', bm, M['corian'], smooth=True, sharp_angle=40)
-    cyl('basin_drain', (cx, cy, zt + th - 0.119), (cx, cy, zt + th - 0.114), 0.022, M['chrome'])
+    cyl('basin_drain', (cx, cy, zt + th - 0.119), (cx, cy, zt + th - 0.114), 0.022, M['tap'])
 
     # wall-mounted mixer: spout + separate lever
     zf = 1.06
-    parts = [cyl('tap_rose', (W, cy - 0.07, zf), (W - 0.010, cy - 0.07, zf), 0.03, M['chrome']),
-             cyl('tap_spout', (W, cy - 0.07, zf), (W - 0.20, cy - 0.07, zf), 0.0115, M['chrome']),
-             cyl('tap_tip', (W - 0.195, cy - 0.07, zf + 0.0115), (W - 0.195, cy - 0.07, zf - 0.022), 0.0115, M['chrome']),
-             cyl('tap_rose2', (W, cy + 0.08, zf), (W - 0.010, cy + 0.08, zf), 0.03, M['chrome']),
-             cyl('tap_body', (W, cy + 0.08, zf), (W - 0.055, cy + 0.08, zf), 0.02, M['chrome']),
-             cyl('tap_lever', (W - 0.045, cy + 0.08, zf), (W - 0.045, cy + 0.08, zf + 0.075), 0.006, M['chrome'])]
+    parts = [cyl('tap_rose', (W, cy - 0.07, zf), (W - 0.010, cy - 0.07, zf), 0.03, M['tap']),
+             cyl('tap_spout', (W, cy - 0.07, zf), (W - 0.20, cy - 0.07, zf), 0.0115, M['tap']),
+             cyl('tap_tip', (W - 0.195, cy - 0.07, zf + 0.0115), (W - 0.195, cy - 0.07, zf - 0.022), 0.0115, M['tap']),
+             cyl('tap_rose2', (W, cy + 0.08, zf), (W - 0.010, cy + 0.08, zf), 0.03, M['tap']),
+             cyl('tap_body', (W, cy + 0.08, zf), (W - 0.055, cy + 0.08, zf), 0.02, M['tap']),
+             cyl('tap_lever', (W - 0.045, cy + 0.08, zf), (W - 0.045, cy + 0.08, zf + 0.075), 0.006, M['tap'])]
     join(parts, 'vanity_tap')
 
     # floating oval mirror, 100 cm wide, with a warm halo behind it
@@ -726,11 +762,16 @@ def build_vanity():
 SPOTS = [(0.48, 1.36), (0.70, 0.45), (1.50, 0.95), (2.02, 1.29)]
 
 
+SPOT_R, SPOT_H = 0.045, 0.09        # surface-mounted downlight: short white cylinder, 9 cm across and 9 cm high
+
+
 def build_lights(preview=False):
+    zb = H - SPOT_H                                          # underside of the cylinders
     for i, (x, y) in enumerate(SPOTS):
-        parts = [cyl(f'spot_trim_{i}', (x, y, H - 0.004), (x, y, H), 0.05, M['white_plastic'])]
-        join(parts, f'spot_trim_{i}')
-        cyl(f'spot_lamp_{i}', (x, y, H - 0.0055), (x, y, H - 0.004), 0.033, M['spot'], cap=True)
+        # housing with a small recess in the underside for the lamp
+        lathe(f'spot_trim_{i}', (x, y), [(SPOT_R, H), (SPOT_R, zb), (SPOT_R - 0.006, zb),
+                                         (SPOT_R - 0.006, zb + 0.014), (0.0, zb + 0.014)], M['spot_body'])
+        cyl(f'spot_lamp_{i}', (x, y, zb + 0.012), (x, y, zb + 0.0135), SPOT_R - 0.009, M['spot'], cap=True)
         ld = bpy.data.lights.new(f'spot_{i}', 'SPOT')
         ld.energy = 85
         ld.spot_size = math.radians(118)
@@ -738,19 +779,20 @@ def build_lights(preview=False):
         ld.shadow_soft_size = 0.035
         ld.color = (1.0, 0.90, 0.78)
         lo = bpy.data.objects.new(f'spot_{i}', ld)
-        lo.location = (x, y, H - 0.02)
+        lo.location = (x, y, zb - 0.006)
         COL.objects.link(lo)
-    # daylight through the frosted window
-    ld = bpy.data.lights.new('daylight', 'AREA')
-    ld.shape = 'RECTANGLE'
-    ld.size = WIN['x1'] - WIN['x0'] - 0.16
-    ld.size_y = WIN['z1'] - WIN['z0'] - 0.16
-    ld.energy = 55
-    ld.color = (0.90, 0.95, 1.0)
-    lo = bpy.data.objects.new('daylight', ld)
-    lo.location = ((WIN['x0'] + WIN['x1']) / 2, D + 0.03, (WIN['z0'] + WIN['z1']) / 2)
-    lo.rotation_euler = (math.radians(90), 0, 0)             # emit towards -y
-    COL.objects.link(lo)
+    # daylight through the frosted windows (same brightness per area for both)
+    for nm, win, y, tilt in (('daylight', WIN, D + 0.03, 90), ('daylight_south', SWIN, -0.03, -90)):
+        ld = bpy.data.lights.new(nm, 'AREA')
+        ld.shape = 'RECTANGLE'
+        ld.size = win['x1'] - win['x0'] - 0.16
+        ld.size_y = win['z1'] - win['z0'] - 0.16
+        ld.energy = 72 * ld.size * ld.size_y
+        ld.color = (0.90, 0.95, 1.0)
+        lo = bpy.data.objects.new(nm, ld)
+        lo.location = ((win['x0'] + win['x1']) / 2, y, (win['z0'] + win['z1']) / 2)
+        lo.rotation_euler = (math.radians(tilt), 0, 0)       # emit into the room
+        COL.objects.link(lo)
     world = bpy.data.worlds.new('world')
     world.use_nodes = True
     nt = world.node_tree
@@ -770,15 +812,19 @@ def build_lights(preview=False):
 
 
 # ----------------------------------------------------------------------------- cameras / render
+# everything that belongs to the south wall: hidden together when a camera looks in from that side
+SOUTH = ['wall_south', 'door_frame', 'door_leaf', 'door_handle', 'paper_mount',
+         'south_window_frame', 'south_window_glass_0', 'south_window_glass_1', 'south_window_back']
 VIEWS = {
     # name: (location, target, lens mm, (res_x, res_y), [objects hidden from the camera])
-    '01_entrance':        ((1.36, -1.14, 1.40), (1.36, 1.80, 1.22), 18.0, (1440, 1080), ['wall_south', 'door_frame', 'door_leaf', 'door_handle', 'paper_mount']),
-    '02_toilet_cabinet':  ((2.42, 0.62, 1.36), (0.0, 0.56, 1.25), 23.0, (1080, 1440), []),
+    '01_entrance':        ((1.36, -1.14, 1.40), (1.36, 1.80, 1.22), 18.0, (1440, 1080), SOUTH),
+    '02_toilet_cabinet':  ((2.40, 1.02, 1.36), (0.0, 0.44, 1.25), 23.0, (1080, 1440), []),
     '03_vanity':          ((0.80, 0.22, 1.40), (2.5, 1.30, 1.10), 20.0, (1440, 1080), []),
     '04_shower':          ((2.30, 0.30, 1.45), (0.25, 1.62, 1.12), 18.0, (1080, 1440), []),
     '05_cabinet_detail':  ((1.30, 0.62, 1.72), (0.0, 0.47, 1.78), 30.0, (1080, 1440), []),
     '06_vanity_detail':   ((1.25, 0.62, 1.25), (2.5, 1.32, 0.86), 30.0, (1440, 1080), []),
-    '07_overview':        ((2.75, -1.95, 4.25), (1.20, 0.95, 0.55), 32.0, (1440, 1080), ['ceiling', 'wall_south', 'wall_east', 'door_frame', 'door_leaf', 'door_handle', 'paper_mount'] + [f'spot_trim_{i}' for i in range(4)] + [f'spot_lamp_{i}' for i in range(4)]),
+    '07_overview':        ((2.75, -1.95, 4.25), (1.20, 0.95, 0.55), 32.0, (1440, 1080), ['ceiling', 'wall_east'] + SOUTH + [f'spot_trim_{i}' for i in range(4)] + [f'spot_lamp_{i}' for i in range(4)]),
+    '08_toilet_window':   ((1.34, 1.10, 1.45), (0.26, 0.0, 1.30), 18.0, (1080, 1440), []),
 }
 
 
@@ -841,6 +887,8 @@ def render_views(names, preview):
         for o in bpy.data.objects:
             # cut-away walls: invisible to the camera and to shadow rays, so the cut faces are not black
             o.visible_camera = o.visible_shadow = o.name not in hidden
+        # the lamp panel behind the narrow window must not float in the air when its wall is cut away
+        bpy.data.objects['daylight_south'].visible_camera = 'wall_south' not in hidden
         fill = None
         if name == '07_overview':
             # faces that touched the removed walls get no light at all: a soft light from the camera's
@@ -885,7 +933,7 @@ def export_glb(path):
 BAKE_OBJS = ['floor', 'ceiling', 'wall_north', 'wall_west', 'wall_east', 'wall_south', 'box_front', 'box_side',
              'cabinet_frame', 'cabinet_door_0', 'cabinet_door_1', 'vanity_body', 'vanity_drawer_0', 'vanity_drawer_1',
              'vanity_top', 'toilet_bowl', 'toilet_seat', 'toilet_hinge', 'flush_plate', 'door_frame', 'door_leaf',
-             'towel', 'towel_roll_0', 'towel_roll_1', 'towel_roll_2', 'paper_roll', 'window_frame']
+             'towel', 'towel_roll_0', 'towel_roll_1', 'towel_roll_2', 'paper_roll', 'window_frame', 'south_window_frame']
 
 
 def apply_modifiers():
@@ -1008,7 +1056,8 @@ def render_env(path, size=1024, samples=48):
 if __name__ == '__main__':
     preview = '--preview' in ARGS
     build_shell()
-    build_window()
+    build_window('window', WIN, D, +1)
+    build_window('south_window', SWIN, 0.0, -1, split=0.47)
     build_door()
     build_toilet()
     build_cabinet()

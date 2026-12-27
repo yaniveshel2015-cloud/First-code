@@ -18,7 +18,7 @@ const OBSTACLES = [                       // [x0, y0, x1, y1]
 ];
 const VIEWS = {
   door:    { pos: [1.62, 0.22], look: [0.95, 1.8, 1.25] },
-  toilet:  { pos: [2.2, 0.5],   look: [0.1, 0.45, 1.3] },
+  toilet:  { pos: [1.8, 0.95],  look: [0.1, 0.35, 1.3] },
   vanity:  { pos: [0.98, 0.42], look: [2.5, 1.29, 1.15] },
   shower:  { pos: [1.62, 0.72], look: [0.3, 1.5, 1.2] },
 };
@@ -142,7 +142,7 @@ async function load() {
     const name = o.material.name;
     const part = (re) => re.test(o.name) || re.test(o.parent?.name || '');     // multi-material meshes are groups
     if (part(/^(ceiling$|spot_)/)) ceilingParts.push(o);
-    if (part(/^(door_|wall_south$)/)) southParts.push(o);
+    if (part(/^(door_|wall_south$|south_window_)/)) southParts.push(o);
     if (name === 'mirror') { o.visible = false; return; }
     if (special[name]) { o.material = special[name]; if (name === 'shower_glass') o.renderOrder = 5; return; }
     const hasLightmap = !!o.geometry.attributes.uv1;
