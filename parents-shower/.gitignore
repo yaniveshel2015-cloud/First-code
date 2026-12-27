@@ -1,0 +1,4 @@
+*.blend
+*.blend1
+viewer/renders/preview_*.jpg
+__pycache__/
