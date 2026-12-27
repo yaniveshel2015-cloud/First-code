@@ -18,8 +18,10 @@ built from the site photos, the carpenter's two sketches and the chosen finishes
 scripts/gen_textures.py   textures (marble palette is sampled from the showroom photo)
 scripts/build_scene.py    Blender scene: geometry, materials, lights, cameras, GLB export, light bake
 scripts/clean_lightmap.py removes the sampling noise that is left in the baked lightmap
+scripts/pack_web_model.py repacks model.glb as model.json + texture images for the web page
 textures/                 generated textures
 viewer/                   the web page: index.html + viewer.js (three.js), model, lightmap, renders
+                          (the page loads assets/model.json; model.glb is the export it is packed from)
 ```
 
 ## Rebuild
@@ -29,6 +31,7 @@ pip install bpy opencv-python-headless numpy
 python scripts/gen_textures.py <photo-of-wall-tile.jpg> textures
 python scripts/build_scene.py --no-render --bake --bake-samples 80   # viewer/assets: model.glb, lightmap.jpg, env.jpg
 python scripts/clean_lightmap.py viewer/assets/model.glb viewer/assets/lightmap.jpg
+python scripts/pack_web_model.py viewer/assets/model.glb viewer/assets
 python scripts/build_scene.py --no-glb --samples 80                  # viewer/renders/*.jpg (Cycles, CPU)
 ```
 

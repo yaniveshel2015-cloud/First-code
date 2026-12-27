@@ -841,8 +841,21 @@ def render_views(names, preview):
         for o in bpy.data.objects:
             # cut-away walls: invisible to the camera and to shadow rays, so the cut faces are not black
             o.visible_camera = o.visible_shadow = o.name not in hidden
+        fill = None
+        if name == '07_overview':
+            # faces that touched the removed walls get no light at all: a soft light from the camera's
+            # direction shows them as what they are (cabinet side, back of the vanity) instead of black
+            ld = bpy.data.lights.new('fill', 'SUN')
+            ld.energy = 1.5
+            ld.angle = math.radians(25)
+            fill = bpy.data.objects.new('fill', ld)
+            COL.objects.link(fill)
+            fill.rotation_euler = cam.rotation_euler
+            fill.visible_glossy = False
         scene.render.filepath = os.path.join(OUT, ('preview_' if preview else '') + name + '.jpg')
         bpy.ops.render.render(write_still=True)
+        if fill:
+            bpy.data.objects.remove(fill)
         print('rendered', scene.render.filepath, flush=True)
     for o in bpy.data.objects:
         o.visible_camera = o.visible_shadow = True

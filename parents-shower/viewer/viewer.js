@@ -1,5 +1,5 @@
 // Walk-through of the parents' shower room.
-// The model (assets/model.glb) is exported from scripts/build_scene.py; its lighting is baked
+// The model (assets/model.json + tex_*.jpg) comes from scripts/build_scene.py; its lighting is baked
 // by Cycles into assets/lightmap.jpg (second UV set) and assets/env.jpg is a panorama used for reflections.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -57,7 +57,7 @@ const state = {
   dirty: true,
 };
 let ceilingParts = [];
-let doorParts = [];
+let southParts = [];
 let reflector = null;
 // a little fill light on top of the baked lighting keeps the shaded corners (cabinet niche, under the
 // vanity) readable; more of it in the view from above, where faces that touch a wall would be black
@@ -81,13 +81,40 @@ function glow(hex, strength) {
   return m;
 }
 
+// assets/model.json is a glTF document whose geometry buffer travels as base64 in "bin"
+// (see scripts/pack_web_model.py). Here it is put back together as a binary glTF, in memory.
+async function loadModel() {
+  const res = await fetch('assets/model.json');
+  if (!res.ok) throw new Error(`model.json: ${res.status}`);
+  const doc = await res.json();
+  const b64 = doc.bin;
+  delete doc.bin;
+  const raw = atob(b64);
+  const bin = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  const json = new TextEncoder().encode(JSON.stringify(doc));
+  const pad4 = (n) => n + ((4 - (n % 4)) % 4);
+  const jsonLen = pad4(json.length), binLen = pad4(bin.length);
+  const glb = new ArrayBuffer(28 + jsonLen + binLen);
+  const view = new DataView(glb), bytes = new Uint8Array(glb);
+  view.setUint32(0, 0x46546c67, true);              // "glTF"
+  view.setUint32(4, 2, true);
+  view.setUint32(8, glb.byteLength, true);
+  view.setUint32(12, jsonLen, true);
+  view.setUint32(16, 0x4e4f534a, true);             // "JSON"
+  bytes.fill(0x20, 20, 20 + jsonLen);
+  bytes.set(json, 20);
+  view.setUint32(20 + jsonLen, binLen, true);
+  view.setUint32(24 + jsonLen, 0x004e4942, true);   // "BIN"
+  bytes.set(bin, 28 + jsonLen);
+  return new Promise((resolve, reject) => new GLTFLoader().parse(glb, 'assets/', resolve, reject));
+}
+
 async function load() {
   const [lightmap, envTex, gltf] = await Promise.all([
     loadTex('assets/lightmap.jpg'),
     loadTex('assets/env.jpg'),
-    new Promise((res, rej) => new GLTFLoader().load('assets/model.glb', res, (e) => {
-      if (e.total) statusEl.textContent = `טוען את המודל… ${Math.round(100 * e.loaded / e.total)}%`;
-    }, rej)),
+    loadModel(),
   ]);
   lightmap.flipY = false;
   lightmap.channel = 1;
@@ -113,8 +140,9 @@ async function load() {
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const name = o.material.name;
-    if (o.name === 'ceiling' || /^spot_/.test(o.name) || /^spot_/.test(o.parent?.name || '')) ceilingParts.push(o);
-    if (/^door_/.test(o.name)) doorParts.push(o);
+    const part = (re) => re.test(o.name) || re.test(o.parent?.name || '');     // multi-material meshes are groups
+    if (part(/^(ceiling$|spot_)/)) ceilingParts.push(o);
+    if (part(/^(door_|wall_south$)/)) southParts.push(o);
     if (name === 'mirror') { o.visible = false; return; }
     if (special[name]) { o.material = special[name]; if (name === 'shower_glass') o.renderOrder = 5; return; }
     const hasLightmap = !!o.geometry.attributes.uv1;
@@ -271,9 +299,9 @@ function frame(now) {
   state.dirty = false;
   applyCamera();
   if (reflector) reflector.visible = state.mode === 'walk' || camera.position.x < MIRROR.x;
-  // from outside, the door would stand alone in front of its (hidden) wall
-  const showDoor = state.mode === 'walk' || camera.position.z < 0;
-  doorParts.forEach((o) => { o.visible = showDoor; });
+  // seen from outside, the door and the sides of its opening would stand alone where the near wall is hidden
+  const showSouth = state.mode === 'walk' || camera.position.z < 0;
+  southParts.forEach((o) => { o.visible = showSouth; });
   renderer.render(scene, camera);
 }
 
