@@ -14,15 +14,19 @@ const OBSTACLES = [                       // [x0, y0, x1, y1]
   [0.0, 0.72, 0.56, 1.65],                // laundry-shaft box
   [0.0, 2.2, 0.4, 2.65],                  // vanity, tall part
   [0.4, 2.18, 1.3, 2.65],                 // vanity, sink part
-  [1.54, 0.0, 1.56, 0.9],                 // shower glass, fixed side
-  [1.55, 0.89, 1.83, 0.91],               // shower glass, fixed front (the door part is left open to walk through)
+  [1.4, 0.72, 2.45, 0.9],                 // L-shaped wall: the part next to the shower
+  [2.08, 0.0, 2.45, 0.72],                // L-shaped wall: its return to the window wall
+  [1.55, 1.77, 2.45, 1.79],               // shower glass on the entrance-door side
+  [1.54, 1.5, 1.56, 1.78],                // shower glass, fixed part facing the room (the door part is left open to walk through)
 ];
 const VIEWS = {
-  door:    { pos: [2.15, 2.1],  look: [0.0, 0.9, 1.2] },
-  cabinet: { pos: [1.9, 1.5],   look: [0.0, 0.55, 1.25] },
+  door:    { pos: [2.2, 2.25],  look: [0.2, 1.5, 1.2] },
+  cabinet: { pos: [1.3, 1.45],  look: [0.0, 0.55, 1.25] },
   vanity:  { pos: [1.15, 1.15], look: [0.72, 2.65, 1.15] },
-  shower:  { pos: [0.95, 1.8],  look: [2.15, 0.3, 1.2] },
+  shower:  { pos: [0.8, 1.9],   look: [2.3, 1.25, 1.2] },
+  towel:   { pos: [0.85, 0.45], look: [2.08, 0.38, 1.1] },
 };
+const RWALL = { face: 0.9, back: 2.08 };  // L-shaped wall: y of the face with the niche, x of the face with the towel
 const MIRROR = { x: 0.85, y: 2.6115, z: 1.56, rx: 0.4, rz: 0.26 };   // on the vanity wall, facing -y
 const LIGHTMAP_SCALE = 4.0;               // lightmap.jpg stores radiance / 4
 
@@ -52,7 +56,7 @@ camera.layers.enable(1);
 const state = {
   mode: 'walk',
   x: VIEWS.door.pos[0], y: VIEWS.door.pos[1], yaw: 0, pitch: 0,
-  orbit: { az: 0.75, el: 0.95, dist: 7.6 },
+  orbit: { az: -2.41, el: 0.95, dist: 7.6 },   // from above the vanity corner: the shower is not hidden behind the L-shaped wall
   move: { f: 0, s: 0 },                   // joystick / keyboard input, -1..1
   keys: new Set(),
   tween: null,
@@ -60,7 +64,7 @@ const state = {
 };
 let ceilingParts = [];
 // parts that hang on a wall: in the view from above they go away together with the wall they belong to
-const wallParts = { south: [], east: [], north: [] };
+const wallParts = { south: [], east: [], north: [], rwallSouth: [], niche: [], towel: [] };
 let reflector = null;
 // a little fill light on top of the baked lighting keeps the shaded corners (cabinet niche, under the
 // vanity) readable; more of it in the view from above, where faces that touch a wall would be black
@@ -145,9 +149,12 @@ async function load() {
     const name = o.material.name;
     const part = (re) => re.test(o.name) || re.test(o.parent?.name || '');     // multi-material meshes are groups
     if (part(/^(ceiling$|spot_)/)) ceilingParts.push(o);
-    if (part(/^(wall_south$|window_|bottle_)/)) wallParts.south.push(o);
-    if (part(/^(wall_east$|door_|shower_fittings$|shower_hose|towel_rail$|towel$)/)) wallParts.east.push(o);
+    if (part(/^(wall_south$|window_)/)) wallParts.south.push(o);
+    if (part(/^(wall_east$|door_|shower_fittings$|shower_hose)/)) wallParts.east.push(o);
     if (part(/^(mirror_|vanity_tap$)/)) wallParts.north.push(o);
+    if (part(/^rwall_south$/)) wallParts.rwallSouth.push(o);
+    if (part(/^bottle_/)) wallParts.niche.push(o);
+    if (part(/^(towel_rail$|towel$)/)) wallParts.towel.push(o);
     if (name === 'mirror') { o.visible = false; return; }
     // what sits right behind the mirror glass is drawn for the viewer only (layer 1), never inside the
     // reflection: from far away the reflection's clipping is not exact enough to cut it off
@@ -308,7 +315,11 @@ function frame(now) {
   applyCamera();
   // seen from outside, a window or a door would stand alone where the near wall is hidden
   const walk = state.mode === 'walk';
-  const show = { south: walk || camera.position.z < 0, east: walk || camera.position.x < ROOM.w, north: walk || camera.position.z > -ROOM.d };
+  const show = {
+    south: walk || camera.position.z < 0, east: walk || camera.position.x < ROOM.w, north: walk || camera.position.z > -ROOM.d,
+    // the L-shaped wall is one-sided like the room shell; from the window side its face would stand in front of the shower
+    rwallSouth: walk, niche: walk || camera.position.z < -RWALL.face, towel: walk || camera.position.x < RWALL.back,
+  };
   for (const side in wallParts) wallParts[side].forEach((o) => { o.visible = show[side]; });
   if (reflector) reflector.visible = show.north;
   renderer.render(scene, camera);

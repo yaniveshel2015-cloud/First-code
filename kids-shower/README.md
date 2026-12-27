@@ -45,10 +45,14 @@ tall cabinet 70 × 210 × 20 hung 30 cm above the floor (door 90, open niche 30,
 extra Corian slab 92 × 56 that closes the low laundry-shaft box.
 
 Estimated from the photos: room ≈ 245 × 265 cm, height 250 cm, sliding window ≈ 120 × 105 cm,
-laundry-shaft box ≈ 92 × 54 × 74 cm, corner shower 90 × 90 cm with a niche in the window wall.
+laundry-shaft box ≈ 92 × 54 × 74 cm, shower 90 × 88 cm.
+
+From the owners' markup on the plan render: the shower stands against the door wall, right next to the
+entrance door. South of it there is an L-shaped ("ר") wall: one leg along the shower (≈ 105 cm long,
+18 cm thick, with the shower niche in it) and a return to the window wall ≈ 37 cm in from the door wall.
+A towel hangs in the corner that wall forms. The sizes of that wall are read off the drawing.
 
 Assumed layout (from the labels "entrance door", "cabinet", "sink", "glass shower"): the entrance is in the
-wall opposite the tall cabinet, next to the vanity wall; the shower is in the corner to the left of the
-entrance, next to the window; the vanity is on the wall to the right of the entrance with its tall part
-in the corner. No toilet is marked anywhere, so there is none in the model.
+wall opposite the tall cabinet, next to the vanity wall; the vanity is on the wall to the right of the
+entrance with its tall part in the corner. No toilet is marked anywhere, so there is none in the model.
 All of these are constants at the top of `scripts/build_kids_scene.py`.
