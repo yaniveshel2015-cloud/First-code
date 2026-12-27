@@ -45,6 +45,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd9d7d1);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.04, 40);
 camera.rotation.order = 'YXZ';
+camera.layers.enable(1);
 
 // ---- state
 const state = {
@@ -144,6 +145,9 @@ async function load() {
     if (part(/^(ceiling$|spot_)/)) ceilingParts.push(o);
     if (part(/^(door_|wall_south$|south_window_)/)) southParts.push(o);
     if (name === 'mirror') { o.visible = false; return; }
+    // what sits right behind the mirror glass is drawn for the viewer only (layer 1), never inside the
+    // reflection: from far away the reflection's clipping is not exact enough to cut it off
+    if (part(/^mirror_/)) o.layers.set(1);
     if (special[name]) { o.material = special[name]; if (name === 'shower_glass') o.renderOrder = 5; return; }
     const hasLightmap = !!o.geometry.attributes.uv1;
     const cache = hasLightmap ? baked : unbaked;

@@ -765,11 +765,17 @@ SPOTS = [(0.48, 1.36), (0.70, 0.45), (1.50, 0.95), (2.02, 1.29)]
 SPOT_R, SPOT_H = 0.045, 0.09        # surface-mounted downlight: short white cylinder, 9 cm across and 9 cm high
 
 
-def build_lights(preview=False):
-    zb = H - SPOT_H                                          # underside of the cylinders
-    for i, (x, y) in enumerate(SPOTS):
+def build_lights(preview=False, spots=None, windows=None, ceiling=None):
+    """Ceiling downlights, daylight behind the windows and the world.
+    windows: (lamp name, window dict, y of the lamp, tilt in degrees: 90 = shines towards -y, -90 = towards +y)."""
+    spots = SPOTS if spots is None else spots
+    if windows is None:
+        windows = (('daylight', WIN, D + 0.03, 90), ('daylight_south', SWIN, -0.03, -90))
+    top = H if ceiling is None else ceiling
+    zb = top - SPOT_H                                        # underside of the cylinders
+    for i, (x, y) in enumerate(spots):
         # housing with a small recess in the underside for the lamp
-        lathe(f'spot_trim_{i}', (x, y), [(SPOT_R, H), (SPOT_R, zb), (SPOT_R - 0.006, zb),
+        lathe(f'spot_trim_{i}', (x, y), [(SPOT_R, top), (SPOT_R, zb), (SPOT_R - 0.006, zb),
                                          (SPOT_R - 0.006, zb + 0.014), (0.0, zb + 0.014)], M['spot_body'])
         cyl(f'spot_lamp_{i}', (x, y, zb + 0.012), (x, y, zb + 0.0135), SPOT_R - 0.009, M['spot'], cap=True)
         ld = bpy.data.lights.new(f'spot_{i}', 'SPOT')
@@ -782,7 +788,7 @@ def build_lights(preview=False):
         lo.location = (x, y, zb - 0.006)
         COL.objects.link(lo)
     # daylight through the frosted windows (same brightness per area for both)
-    for nm, win, y, tilt in (('daylight', WIN, D + 0.03, 90), ('daylight_south', SWIN, -0.03, -90)):
+    for nm, win, y, tilt in windows:
         ld = bpy.data.lights.new(nm, 'AREA')
         ld.shape = 'RECTANGLE'
         ld.size = win['x1'] - win['x0'] - 0.16
@@ -860,10 +866,18 @@ def setup_render(preview):
     scene.render.film_transparent = False
 
 
-def render_views(names, preview):
-    os.makedirs(OUT, exist_ok=True)
+CUT_LAMPS = {'daylight_south': 'wall_south'}     # window lamp -> the wall it shines through
+
+
+def render_views(names, preview, views=None, out=None, cut_lamps=None):
+    """Render the named views. Views whose name contains 'overview' or 'plan' look down into the room."""
+    views = VIEWS if views is None else views
+    out = OUT if out is None else out
+    cut_lamps = CUT_LAMPS if cut_lamps is None else cut_lamps
+    os.makedirs(out, exist_ok=True)
     for name in names:
-        loc, tgt, lens, res, hidden = VIEWS[name]
+        loc, tgt, lens, res, hidden = views[name]
+        from_above = 'overview' in name or 'plan' in name
         cd = bpy.data.cameras.new(name)
         cd.lens = lens
         cd.sensor_width = 36.0
@@ -871,10 +885,10 @@ def render_views(names, preview):
         cam = bpy.data.objects.new(name, cd)
         COL.objects.link(cam)
         loc_v, tgt_v = Vector(loc), Vector(tgt)
-        level = Vector((tgt_v.x, tgt_v.y, loc_v.z)) if name != '07_overview' else tgt_v
+        level = tgt_v if from_above else Vector((tgt_v.x, tgt_v.y, loc_v.z))
         cam.location = loc_v
         cam.rotation_euler = (level - loc_v).to_track_quat('-Z', 'Y').to_euler()
-        if name != '07_overview':
+        if not from_above:
             # keep verticals vertical: level camera, lens shift towards the target height
             dist = (Vector((tgt_v.x, tgt_v.y, 0)) - Vector((loc_v.x, loc_v.y, 0))).length
             aspect = res[1] / res[0]
@@ -887,10 +901,11 @@ def render_views(names, preview):
         for o in bpy.data.objects:
             # cut-away walls: invisible to the camera and to shadow rays, so the cut faces are not black
             o.visible_camera = o.visible_shadow = o.name not in hidden
-        # the lamp panel behind the narrow window must not float in the air when its wall is cut away
-        bpy.data.objects['daylight_south'].visible_camera = 'wall_south' not in hidden
+        # the lamp panel behind a window must not float in the air when its wall is cut away
+        for lamp, its_wall in cut_lamps.items():
+            bpy.data.objects[lamp].visible_camera = its_wall not in hidden
         fill = None
-        if name == '07_overview':
+        if 'overview' in name:
             # faces that touched the removed walls get no light at all: a soft light from the camera's
             # direction shows them as what they are (cabinet side, back of the vanity) instead of black
             ld = bpy.data.lights.new('fill', 'SUN')
@@ -900,7 +915,7 @@ def render_views(names, preview):
             COL.objects.link(fill)
             fill.rotation_euler = cam.rotation_euler
             fill.visible_glossy = False
-        scene.render.filepath = os.path.join(OUT, ('preview_' if preview else '') + name + '.jpg')
+        scene.render.filepath = os.path.join(out, ('preview_' if preview else '') + name + '.jpg')
         bpy.ops.render.render(write_still=True)
         if fill:
             bpy.data.objects.remove(fill)
@@ -952,10 +967,10 @@ def apply_modifiers():
             bpy.data.objects.remove(o)
 
 
-def bake_lightmap(path, size=2048, samples=96):
+def bake_lightmap(path, size=2048, samples=96, names=None):
     """Bake Cycles direct + indirect diffuse lighting into one atlas (second UV set 'LM')."""
     import numpy as np
-    objs = [bpy.data.objects[n] for n in BAKE_OBJS]
+    objs = [bpy.data.objects[n] for n in (names or BAKE_OBJS)]
     fronts = [o for o in objs if 'front_axis' in o]
     others = [o for o in objs if 'front_axis' not in o]
     for o in bpy.data.objects:
@@ -1033,13 +1048,13 @@ def bake_lightmap(path, size=2048, samples=96):
     print('lightmap', path, 'max', float(px.max()), 'p99', float(np.percentile(px, 99)), flush=True)
 
 
-def render_env(path, size=1024, samples=48):
+def render_env(path, size=1024, samples=48, loc=(1.42, 0.78, 1.35)):
     """Small equirectangular panorama from the middle of the room, used for reflections in the web model."""
     cd = bpy.data.cameras.new('env')
     cd.type = 'PANO'
     cd.panorama_type = 'EQUIRECTANGULAR'
     cam = bpy.data.objects.new('env', cd)
-    cam.location = (1.42, 0.78, 1.35)
+    cam.location = loc
     cam.rotation_euler = (math.radians(90), 0, math.radians(-90))    # image centre looks east (+x)
     COL.objects.link(cam)
     scene.camera = cam
